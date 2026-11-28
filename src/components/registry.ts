@@ -1,11 +1,11 @@
-import { bodyDefinition, type BodyComponent } from './body-component';
-import { bouncinessDefinition, type BouncinessComponent } from './bounciness-component';
-import { dynamicsDefinition, type DynamicsComponent } from './dynamics-component';
-import { interpolationDefinition, type InterpolationComponent } from './interpolation-component';
-import { navigationDefinition, type NavigationComponent } from './navigation-component';
-import { polygonDefinition, type PolygonComponent } from './polygon-component';
-import { transformDefinition, type TransformComponent } from './transform-component';
-import { velocityDefinition, type VelocityComponent } from './velocity-component';
+import { bodyDefinition, bodyLayout, type BodyComponent } from './body-component';
+import { bouncinessDefinition, bouncinessLayout, type BouncinessComponent } from './bounciness-component';
+import { dynamicsDefinition, dynamicsLayout, type DynamicsComponent } from './dynamics-component';
+import { interpolationDefinition, interpolationLayout, type InterpolationComponent } from './interpolation-component';
+import { navigationDefinition, navigationLayout, type NavigationComponent } from './navigation-component';
+import { polygonDefinition, polygonLayout, type PolygonComponent } from './polygon-component';
+import { transformDefinition, transformLayout, type TransformComponent } from './transform-component';
+import { velocityDefinition, velocityLayout, type VelocityComponent } from './velocity-component';
 
 // The component definitions this library supplies. A game spreads them into its own registry:
 //
@@ -22,11 +22,27 @@ export const physicsRegistry = {
 	interpolation: interpolationDefinition,
 };
 
+// The same components with only what a worker needs to build their blocks. Worker entries that create entities pass
+// these, so their bundles leave out the component classes.
+export const physicsLayouts = {
+	transform: transformLayout,
+	velocity: velocityLayout,
+	body: bodyLayout,
+	polygon: polygonLayout,
+	bounciness: bouncinessLayout,
+	dynamics: dynamicsLayout,
+	interpolation: interpolationLayout,
+};
+
 // Kept out of physicsRegistry so only games with pathfinding register it. Spread in alongside it:
 //
 //   const registry = { ...physicsRegistry, ...navigationRegistry };
 export const navigationRegistry = {
 	navigation: navigationDefinition,
+};
+
+export const navigationLayouts = {
+	navigation: navigationLayout,
 };
 
 // The slice of a game's component map the physics systems need. A type alias, not an interface, so it satisfies

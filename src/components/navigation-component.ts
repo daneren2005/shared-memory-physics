@@ -1,6 +1,7 @@
 import { loadFloat32, storeFloat32 } from '@daneren2005/shared-memory-objects/utils/float32-atomics';
 import { Component } from '@daneren2005/shared-memory-ecs';
 import type { ComponentDefinition } from '@daneren2005/shared-memory-ecs';
+import type { ComponentLayout } from './component-layout';
 import {
 	NAVIGATION_ACTIVE_INDEX,
 	NAVIGATION_GOAL_X_INDEX,
@@ -66,15 +67,19 @@ class NavigationComponentImpl extends Component<Int32Array> implements Navigatio
 	}
 }
 
-export const navigationDefinition: ComponentDefinition<NavigationComponent, Int32Array, NavigationConfig> = {
+export const navigationLayout: ComponentLayout<Int32Array, NavigationConfig> = {
 	type: Int32Array,
 	size: NAVIGATION_SIZE,
 	loadProperties: ['navigate'],
 	toBlock: () => Array.from({ length: NAVIGATION_SIZE }, () => 0),
+};
+
+export const navigationDefinition: ComponentDefinition<NavigationComponent, Int32Array, NavigationConfig> = /* @__PURE__ */ (() => ({
+	...navigationLayout,
 	attach(entity, memory, index) {
 		return new NavigationComponentImpl(memory.getBlock(index), index);
 	},
-};
+}))();
 
 // Sets a new goal and asks for a path to it.
 export function navigateTo(navigation: Int32Array, x: number, y: number): void {

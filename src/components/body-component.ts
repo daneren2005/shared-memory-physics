@@ -17,6 +17,7 @@ import {
 } from './body-component-constants';
 import { Component } from '@daneren2005/shared-memory-ecs';
 import type { ComponentDefinition } from '@daneren2005/shared-memory-ecs';
+import type { ComponentLayout } from './component-layout';
 import type { PolygonVertex } from './polygon-component';
 
 // What an entity collides as and what it collides with. A body is loaded for anything with a size, so the way
@@ -129,7 +130,7 @@ class BodyComponentImpl extends Component<Uint32Array> implements BodyComponent 
 	}
 }
 
-export const bodyDefinition: ComponentDefinition<BodyComponent, Uint32Array, BodyConfig> = {
+export const bodyLayout: ComponentLayout<Uint32Array, BodyConfig> = {
 	type: Uint32Array,
 	size: BODY_SIZE,
 	loadProperties: ['width', 'height', 'radius', 'vertices', 'shape', 'collideCategory', 'collideMask', 'sensor', 'continuousCollisionDetection', 'blocksPath'],
@@ -140,10 +141,14 @@ export const bodyDefinition: ComponentDefinition<BodyComponent, Uint32Array, Bod
 			config.collideMask ?? DEFAULT_COLLIDE_MASK,
 		];
 	},
+};
+
+export const bodyDefinition: ComponentDefinition<BodyComponent, Uint32Array, BodyConfig> = /* @__PURE__ */ (() => ({
+	...bodyLayout,
 	attach(entity, memory, index) {
 		return new BodyComponentImpl(memory.getBlock(index), index);
 	},
-};
+}))();
 
 // Packs the config's shape and boolean flags into the single flags word stored at BODY_FLAGS_INDEX.
 function toFlags(config: BodyConfig): number {

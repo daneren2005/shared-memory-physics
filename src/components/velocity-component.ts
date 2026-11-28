@@ -6,6 +6,7 @@ import {
 } from './velocity-component-constants';
 import { Component } from '@daneren2005/shared-memory-ecs';
 import type { ComponentDefinition } from '@daneren2005/shared-memory-ecs';
+import type { ComponentLayout } from './component-layout';
 
 // How fast an entity moves, in world units per second per axis. An entity with a transform and a velocity is
 // moved by the physics system every run. `damping` bleeds speed off each step so a mover coasts to a stop.
@@ -50,7 +51,7 @@ class VelocityComponentImpl extends Component<Float32Array> implements VelocityC
 	}
 }
 
-export const velocityDefinition: ComponentDefinition<VelocityComponent, Float32Array, VelocityConfig, VelocitySerialization> = {
+export const velocityLayout: ComponentLayout<Float32Array, VelocityConfig, VelocitySerialization> = {
 	type: Float32Array,
 	size: VELOCITY_SIZE,
 	loadProperties: ['velocityX', 'velocityY', 'damping'],
@@ -60,6 +61,10 @@ export const velocityDefinition: ComponentDefinition<VelocityComponent, Float32A
 
 		return [config.velocityX ?? 0, config.velocityY ?? 0, damping];
 	},
+};
+
+export const velocityDefinition: ComponentDefinition<VelocityComponent, Float32Array, VelocityConfig, VelocitySerialization> = /* @__PURE__ */ (() => ({
+	...velocityLayout,
 	attach(entity, memory, index) {
 		return new VelocityComponentImpl(memory.getBlock(index), index);
 	},
@@ -70,7 +75,7 @@ export const velocityDefinition: ComponentDefinition<VelocityComponent, Float32A
 			damping: component.damping,
 		};
 	},
-};
+}))();
 
 function assertDamping(value: number): void {
 	if(!Number.isFinite(value) || value < 0) {

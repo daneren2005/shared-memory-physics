@@ -1,6 +1,7 @@
 import { BOUNCINESS_INDEX, BOUNCINESS_SIZE } from './bounciness-component-constants';
 import { Component } from '@daneren2005/shared-memory-ecs';
 import type { ComponentDefinition } from '@daneren2005/shared-memory-ecs';
+import type { ComponentLayout } from './component-layout';
 
 // How much speed an entity keeps when it bounces, as a fraction of the velocity that pointed into what it hit:
 // 1 is a perfect bounce, 0.5 loses half on each, 0 does not turn around at all. See the bounce in
@@ -25,16 +26,20 @@ class BouncinessComponentImpl extends Component<Float32Array> implements Bouncin
 	}
 }
 
-export const bouncinessDefinition: ComponentDefinition<BouncinessComponent, Float32Array, BouncinessConfig> = {
+export const bouncinessLayout: ComponentLayout<Float32Array, BouncinessConfig> = {
 	type: Float32Array,
 	size: BOUNCINESS_SIZE,
 	loadProperties: ['bounciness'],
 	toBlock(config) {
 		return [config.bounciness ?? 0];
 	},
+};
+
+export const bouncinessDefinition: ComponentDefinition<BouncinessComponent, Float32Array, BouncinessConfig> = /* @__PURE__ */ (() => ({
+	...bouncinessLayout,
 	attach(entity, memory, index) {
 		return new BouncinessComponentImpl(memory.getBlock(index), index);
 	},
-};
+}))();
 
 export default bouncinessDefinition;

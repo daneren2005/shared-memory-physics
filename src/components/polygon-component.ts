@@ -1,6 +1,7 @@
 import { MAX_POLYGON_VERTICES, POLYGON_VERTEX_COUNT_INDEX, POLYGON_SIZE } from './polygon-component-constants';
 import { Component } from '@daneren2005/shared-memory-ecs';
 import type { ComponentDefinition } from '@daneren2005/shared-memory-ecs';
+import type { ComponentLayout } from './component-layout';
 
 export type PolygonVertex = readonly [x: number, y: number];
 
@@ -28,7 +29,7 @@ class PolygonComponentImpl extends Component<Float32Array> implements PolygonCom
 	}
 }
 
-export const polygonDefinition: ComponentDefinition<PolygonComponent, Float32Array, PolygonConfig> = {
+export const polygonLayout: ComponentLayout<Float32Array, PolygonConfig> = {
 	type: Float32Array,
 	size: POLYGON_SIZE,
 	loadProperties: ['vertices'],
@@ -37,10 +38,14 @@ export const polygonDefinition: ComponentDefinition<PolygonComponent, Float32Arr
 
 		return [prepared.vertices.length / 2, ...prepared.vertices];
 	},
+};
+
+export const polygonDefinition: ComponentDefinition<PolygonComponent, Float32Array, PolygonConfig> = /* @__PURE__ */ (() => ({
+	...polygonLayout,
 	attach(entity, memory, index) {
 		return new PolygonComponentImpl(memory.getBlock(index), index);
 	},
-};
+}))();
 
 // With a width and height, the vertices are offsets from the entity's centre that must fit inside that box, so the
 // outline can sit tighter than the box a game draws (and sizes) the entity by. Without, the vertices' bounds are the box.

@@ -178,7 +178,8 @@ export function createPathfindingUpdate<
 	return Object.assign(update, { pathfinding: { gateCategories } });
 }
 
-export const pathfindingUpdate = createPathfindingUpdate();
+// Pure so consumers of the single-file bundle that never run pathfinding drop the search, grid, and update code.
+export const pathfindingUpdate = /* @__PURE__ */ createPathfindingUpdate();
 
 function embeddedRects(state: NavigationState, grid: NavGrid, mask: number, request: PathRequest): Array<Rect> {
 	const halfWidth = request.agentWidth / 2;

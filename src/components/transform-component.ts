@@ -8,6 +8,7 @@ import {
 } from './transform-component-constants';
 import { Component } from '@daneren2005/shared-memory-ecs';
 import type { ComponentDefinition } from '@daneren2005/shared-memory-ecs';
+import type { ComponentLayout } from './component-layout';
 import { preparePolygon, type PolygonVertex } from './polygon-component';
 
 // Where an entity is, how big it is, and which way it faces: a position, its box, and the box's rotation.
@@ -74,7 +75,7 @@ class TransformComponentImpl extends Component<Float32Array> implements Transfor
 	}
 }
 
-export const transformDefinition: ComponentDefinition<TransformComponent, Float32Array, TransformConfig, TransformSerialization> = {
+export const transformLayout: ComponentLayout<Float32Array, TransformConfig, TransformSerialization> = {
 	type: Float32Array,
 	size: TRANSFORM_SIZE,
 	// A size marks a config as having a transform. x/y are not listed: they come off a save, not the template.
@@ -105,6 +106,10 @@ export const transformDefinition: ComponentDefinition<TransformComponent, Float3
 
 		return [config.x, config.y, width, height, config.angle ?? 0];
 	},
+};
+
+export const transformDefinition: ComponentDefinition<TransformComponent, Float32Array, TransformConfig, TransformSerialization> = /* @__PURE__ */ (() => ({
+	...transformLayout,
 	attach(entity, memory, index) {
 		return new TransformComponentImpl(memory.getBlock(index), index);
 	},
@@ -120,6 +125,6 @@ export const transformDefinition: ComponentDefinition<TransformComponent, Float3
 
 		return saved;
 	},
-};
+}))();
 
 export default transformDefinition;

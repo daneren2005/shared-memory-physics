@@ -17,6 +17,7 @@ import {
 import { loadFloat32, storeFloat32 } from '@daneren2005/shared-memory-objects/utils/float32-atomics';
 import { Component } from '@daneren2005/shared-memory-ecs';
 import type { ComponentDefinition } from '@daneren2005/shared-memory-ecs';
+import type { ComponentLayout } from './component-layout';
 
 // Where an entity should be drawn, which diverges from where it is once physics runs less often than the screen
 // refreshes: a 50ms step against a 16ms frame updates the transform one frame in three, so drawing straight off
@@ -138,7 +139,7 @@ class InterpolationComponentImpl extends Component<Float32Array> implements Inte
 	}
 }
 
-export const interpolationDefinition: ComponentDefinition<InterpolationComponent, Float32Array, InterpolationConfig> = {
+export const interpolationLayout: ComponentLayout<Float32Array, InterpolationConfig> = {
 	type: Float32Array,
 	size: INTERPOLATION_SIZE,
 	loadProperties: ['interpolate'],
@@ -148,11 +149,15 @@ export const interpolationDefinition: ComponentDefinition<InterpolationComponent
 		// Seed both the render position and cached target at spawn; duration 0 means no published step yet.
 		return [x, y, 0, 0, 0, 0, 0, 0, x, y, 0, 0, x, y, 0, 0, 0];
 	},
+};
+
+export const interpolationDefinition: ComponentDefinition<InterpolationComponent, Float32Array, InterpolationConfig> = /* @__PURE__ */ (() => ({
+	...interpolationLayout,
 	attach(entity, memory, index) {
 		return new InterpolationComponentImpl(memory.getBlock(index), index);
 	},
 	// No `save`: everything here is derived from the transform and rebuilt on the next step, and `interpolate`
 	// is defining config from the entity template.
-};
+}))();
 
 export default interpolationDefinition;

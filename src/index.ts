@@ -139,7 +139,8 @@ export {
 } from './components/navigation-component-constants';
 export type { NavigationComponent, NavigationConfig } from './components/navigation-component';
 
-export { physicsRegistry, navigationRegistry } from './components/registry';
+export { physicsRegistry, physicsLayouts, navigationRegistry, navigationLayouts } from './components/registry';
+export type { ComponentLayout } from './components/component-layout';
 export type {
 	NavigationComponents,
 	PhysicsComponents,

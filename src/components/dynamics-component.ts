@@ -6,6 +6,7 @@ import {
 } from './dynamics-component-constants';
 import { Component } from '@daneren2005/shared-memory-ecs';
 import type { ComponentDefinition } from '@daneren2005/shared-memory-ecs';
+import type { ComponentLayout } from './component-layout';
 
 export interface DynamicsComponent {
 	index: number
@@ -46,7 +47,7 @@ class DynamicsComponentImpl extends Component<Float32Array> implements DynamicsC
 	}
 }
 
-export const dynamicsDefinition: ComponentDefinition<DynamicsComponent, Float32Array, DynamicsConfig, DynamicsSerialization> = {
+export const dynamicsLayout: ComponentLayout<Float32Array, DynamicsConfig, DynamicsSerialization> = {
 	type: Float32Array,
 	size: DYNAMICS_SIZE,
 	loadProperties: ['accelerationX', 'accelerationY', 'mass'],
@@ -60,6 +61,10 @@ export const dynamicsDefinition: ComponentDefinition<DynamicsComponent, Float32A
 
 		return [accelerationX, accelerationY, 1 / mass];
 	},
+};
+
+export const dynamicsDefinition: ComponentDefinition<DynamicsComponent, Float32Array, DynamicsConfig, DynamicsSerialization> = /* @__PURE__ */ (() => ({
+	...dynamicsLayout,
 	attach(entity, memory, index) {
 		return new DynamicsComponentImpl(memory.getBlock(index), index);
 	},
@@ -70,7 +75,7 @@ export const dynamicsDefinition: ComponentDefinition<DynamicsComponent, Float32A
 			mass: component.mass,
 		};
 	},
-};
+}))();
 
 function assertMass(value: number): void {
 	if(!Number.isFinite(value) || value <= 0) {
