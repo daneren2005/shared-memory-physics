@@ -1,3 +1,4 @@
+import { testRandom } from '../../__tests__/fixtures/random';
 import { setEntityPosition } from '../set-entity-position';
 import { createTestWorld, type TestWorld } from '../../__tests__/fixtures/world';
 import { SHAPE_CAPSULE } from '../../components/body-component-constants';
@@ -25,7 +26,7 @@ describe('setEntityPosition', () => {
 		}
 		const geometry = Array.from(transform.slice(2));
 		const flags = Array.from(body);
-		const workerWorld: PhysicalSystemWorld = { gameTime: 0, elapsedTime: 50, getString: () => '', heap: world.heap };
+		const workerWorld: PhysicalSystemWorld = { gameTime: 0, elapsedTime: 50, getString: () => '', random: testRandom(), heap: world.heap };
 		if(reconstructed) {
 			addPhysicalWorldData(world, workerWorld);
 		} else {
@@ -49,7 +50,7 @@ describe('setEntityPosition', () => {
 	it('indexes an entity with a transform and no body', () => {
 		const entity = world.loadEntity({ x: 20, y: 30, width: 40, height: 10 });
 		const transform = entity.components.transform!.block;
-		const workerWorld: PhysicalSystemWorld = { gameTime: 0, elapsedTime: 50, getString: () => '', spatialMap: world.spatialMap };
+		const workerWorld: PhysicalSystemWorld = { gameTime: 0, elapsedTime: 50, getString: () => '', random: testRandom(), spatialMap: world.spatialMap };
 
 		setEntityPosition(workerWorld, { entityId: entity.eid, components: { transform } }, { x: 300, y: 400 });
 
@@ -59,14 +60,14 @@ describe('setEntityPosition', () => {
 
 	it('sets a position without a spatial map', () => {
 		const transform = new Float32Array(TRANSFORM_SIZE);
-		setEntityPosition({ gameTime: 0, elapsedTime: 50, getString: () => '' }, { entityId: 1, components: { transform } }, { x: 12.5, y: -7.25 });
+		setEntityPosition({ gameTime: 0, elapsedTime: 50, getString: () => '', random: testRandom() }, { entityId: 1, components: { transform } }, { x: 12.5, y: -7.25 });
 
 		expect(transform[TRANSFORM_X_INDEX]).toBe(12.5);
 		expect(transform[TRANSFORM_Y_INDEX]).toBe(-7.25);
 	});
 
 	it('ignores an entity without a transform', () => {
-		const workerWorld: PhysicalSystemWorld = { gameTime: 0, elapsedTime: 50, getString: () => '', spatialMap: world.spatialMap };
+		const workerWorld: PhysicalSystemWorld = { gameTime: 0, elapsedTime: 50, getString: () => '', random: testRandom(), spatialMap: world.spatialMap };
 		setEntityPosition(workerWorld, { entityId: 1, components: {} }, { x: 300, y: 400 });
 
 		expect(world.spatialMap.search(299, 399, 2, 2)).toEqual([]);

@@ -1,3 +1,4 @@
+import { testRandom } from '../../__tests__/fixtures/random';
 import {
 	NAVIGATION_OUTCOME_INDEX,
 	NAVIGATION_REQUEST_INDEX,
@@ -33,7 +34,7 @@ class StubSearch implements PathSearch {
 }
 
 function createWorld(tilesWide = 20, tilesHigh = 20, gateCategories = 0): PathfindingWorld {
-	return { gameTime: 0, elapsedTime: 50, getString: () => '', navigation: createNavigationState(tilesWide, tilesHigh, CELL, gateCategories) };
+	return { gameTime: 0, elapsedTime: 50, getString: () => '', random: testRandom(), navigation: createNavigationState(tilesWide, tilesHigh, CELL, gateCategories) };
 }
 
 function mover(x: number, y: number, goalX: number, goalY: number, body?: Uint32Array): PathfindingUpdateComponents {

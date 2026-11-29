@@ -5,8 +5,11 @@ export function getSpatialMap(world: PhysicalSystemWorld): SharedSpatialMap {
 	if(world.spatialMap) {
 		return world.spatialMap;
 	}
-	if(!world.heap || !world.spatialMapMemory) {
-		throw new Error('Spatial system world is missing its shared MemoryHeap or spatial map');
+	if(!world.spatialMapMemory) {
+		throw new Error('Spatial system world is missing its spatial map');
+	}
+	if(!world.heap) {
+		throw new Error('Spatial system world is missing its shared MemoryHeap; start its worker with createEntitySystemWorker, not the read-only one');
 	}
 
 	world.spatialMap = new SharedSpatialMap(world.heap, world.spatialMapMemory);

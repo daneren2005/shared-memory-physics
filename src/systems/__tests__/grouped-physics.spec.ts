@@ -1,3 +1,4 @@
+import { testRandom } from '../../__tests__/fixtures/random';
 import { describe, it, expect } from 'vitest';
 import { createPhysicsUpdate, type PhysicsWorld } from '../physics-update';
 import { DEAD_INDEX } from '@daneren2005/shared-memory-ecs';
@@ -72,7 +73,7 @@ function run(units: Array<Unit>, skipGroup?: number, elapsedTime = 1000): RunRes
 		},
 	});
 
-	const world: PhysicsWorld = { gameTime: 0, elapsedTime, tick: 1, skipGroup, getString: () => '' };
+	const world: PhysicsWorld = { gameTime: 0, elapsedTime, tick: 1, skipGroup, getString: () => '', random: testRandom() };
 	const queries = { [COLLIDABLE_QUERY]: entities };
 	const ignored: EntityWorkerSystemCallbacks<GroupComponents> = {
 		entityComponentChanged: () => {},

@@ -20,7 +20,8 @@ The two library-supplied ECS `System`s (`PhysicsSystem`, `InterpolationSystem`) 
 thread and orchestrate; the actual per-entity work is an **update function** (`physicsUpdate` /
 the closure from `createPhysicsUpdate`) that runs identically in-process or in a worker. The same
 update module is imported by both the main thread and the game's worker entry file, so the two
-backends never drift.
+backends never drift. Physics moves bodies in the shared spatial map, which allocates, so the physics updates set `requiresHeap`
+and the ECS's `createReadOnlyEntitySystemWorker` refuses them. Pathfinding only reads, so its worker may use it.
 
 ```
 main thread                              worker thread (optional)

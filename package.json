@@ -42,8 +42,8 @@
 		"prepare": "husky"
 	},
 	"devDependencies": {
-		"@daneren2005/shared-memory-ecs": "^1.10.4",
-		"@daneren2005/shared-memory-objects": "^1.6.2",
+		"@daneren2005/shared-memory-ecs": "^1.11.2",
+		"@daneren2005/shared-memory-objects": "^1.6.4",
 		"@semantic-release/git": "^11.0.1",
 		"@stylistic/eslint-plugin": "^5.10.0",
 		"@types/node": "^26.6.6",
@@ -60,8 +60,8 @@
 		"vitest": "^5.0.5"
 	},
 	"peerDependencies": {
-		"@daneren2005/shared-memory-ecs": "^1.10.0",
-		"@daneren2005/shared-memory-objects": "^1.1.0"
+		"@daneren2005/shared-memory-ecs": "^1.11.2",
+		"@daneren2005/shared-memory-objects": "^1.6.4"
 	},
 	"dependencies": {
 		"flatbush": "^4.7.0"

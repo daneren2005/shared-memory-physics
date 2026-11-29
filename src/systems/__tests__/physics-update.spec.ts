@@ -1,3 +1,4 @@
+import { testRandom } from '../../__tests__/fixtures/random';
 import { physicsUpdate, createPhysicsUpdate, type PhysicsWorld } from '../physics-update';
 import { COLLIDABLE_QUERY, POSITION_UPDATED_EVENT } from '../../constants';
 import { DEAD_INDEX } from '@daneren2005/shared-memory-ecs';
@@ -66,7 +67,7 @@ describe('physics-update', () => {
 		velocityBlock[VELOCITY_X_INDEX] = velocity[0];
 		velocityBlock[VELOCITY_Y_INDEX] = velocity[1];
 
-		const world: PhysicsWorld = { gameTime: 0, elapsedTime, tick: 1, getString: () => '' };
+		const world: PhysicsWorld = { gameTime: 0, elapsedTime, tick: 1, getString: () => '', random: testRandom() };
 		physicsUpdate(world, 1, { transform, velocity: velocityBlock }, {}, callbacks);
 
 		return [transform[TRANSFORM_X_INDEX], transform[TRANSFORM_Y_INDEX]];
@@ -90,7 +91,7 @@ describe('physics-update', () => {
 		dynamics[DYNAMICS_INVERSE_MASS_INDEX] = 1;
 
 		physicsUpdate(
-			{ gameTime: 0, elapsedTime, tick: 1, getString: () => '' },
+			{ gameTime: 0, elapsedTime, tick: 1, getString: () => '', random: testRandom() },
 			1,
 			{ transform, velocity: velocityBlock, dynamics },
 			{},
@@ -120,7 +121,7 @@ describe('physics-update', () => {
 			gameTime: 0,
 			elapsedTime,
 			tick: 1,
-			getString: () => '',
+			getString: () => '', random: testRandom(),
 			dynamicsCommands: [{ entityId: 1, forceX: force[0], forceY: force[1], impulseX: impulse[0], impulseY: impulse[1] }],
 		};
 
@@ -151,7 +152,7 @@ describe('physics-update', () => {
 			dynamics[DYNAMICS_INVERSE_MASS_INDEX] = 1;
 		}
 
-		physicsUpdate({ gameTime: 0, elapsedTime, tick: 1, getString: () => '' }, 1, { transform, velocity: velocityBlock, dynamics }, {}, callbacks);
+		physicsUpdate({ gameTime: 0, elapsedTime, tick: 1, getString: () => '', random: testRandom() }, 1, { transform, velocity: velocityBlock, dynamics }, {}, callbacks);
 
 		return {
 			position: [transform[TRANSFORM_X_INDEX], transform[TRANSFORM_Y_INDEX]],
@@ -208,7 +209,7 @@ describe('physics-update', () => {
 		});
 
 		physicsUpdate(
-			{ gameTime: 0, elapsedTime: 50, tick: 2, getString: () => '' },
+			{ gameTime: 0, elapsedTime: 50, tick: 2, getString: () => '', random: testRandom() },
 			1,
 			{ transform, velocity, interpolation },
 			{},
@@ -244,7 +245,7 @@ describe('physics-update', () => {
 		});
 
 		physicsUpdate(
-			{ gameTime: 0, elapsedTime: 50, tick: 2, interpolationChannel: 3, getString: () => '' },
+			{ gameTime: 0, elapsedTime: 50, tick: 2, interpolationChannel: 3, getString: () => '', random: testRandom() },
 			1,
 			{ transform, velocity, interpolation },
 			{},
@@ -352,7 +353,7 @@ describe('physics-update', () => {
 		velocityBlock[VELOCITY_X_INDEX] = velocity[0];
 		velocityBlock[VELOCITY_Y_INDEX] = velocity[1];
 
-		physicsUpdate({ gameTime: 0, elapsedTime: 1000, tick: 1, getString: () => '' }, 7, { transform, velocity: velocityBlock }, {}, {
+		physicsUpdate({ gameTime: 0, elapsedTime: 1000, tick: 1, getString: () => '', random: testRandom() }, 7, { transform, velocity: velocityBlock }, {}, {
 			...callbacks,
 			emitSystemEvent(event, entityId) {
 				events.push(`${event}.${entityId}`);
@@ -397,7 +398,7 @@ describe('physics-update', () => {
 			velocity[VELOCITY_X_INDEX] = 3;
 
 			const events: Array<string> = [];
-			physicsUpdate({ gameTime: 0, elapsedTime: 1000, tick: 1, reportMoves: false, getString: () => '' }, 7, { transform, velocity }, {}, {
+			physicsUpdate({ gameTime: 0, elapsedTime: 1000, tick: 1, reportMoves: false, getString: () => '', random: testRandom() }, 7, { transform, velocity }, {}, {
 				...callbacks,
 				emitSystemEvent(event, entityId) {
 					events.push(`${event}.${entityId}`);
@@ -502,7 +503,7 @@ describe('createPhysicsUpdate', () => {
 			},
 		});
 
-		const world: PhysicsWorld = { gameTime: 0, elapsedTime, tick: 1, reportMoves, getString: () => '' };
+		const world: PhysicsWorld = { gameTime: 0, elapsedTime, tick: 1, reportMoves, getString: () => '', random: testRandom() };
 		const queries = { [COLLIDABLE_QUERY]: entities };
 		const recording: EntityWorkerSystemCallbacks<PhysicsComponents> = {
 			entityComponentChanged(entityId, componentName, prop) {
@@ -734,7 +735,7 @@ describe('createPhysicsUpdate', () => {
 			const entities = units.map((unit, index) => createUnit(unit, index + 1));
 			const update = createPhysicsUpdate();
 
-			const world: PhysicsWorld = { gameTime: 0, elapsedTime, tick: 1, getString: () => '' };
+			const world: PhysicsWorld = { gameTime: 0, elapsedTime, tick: 1, getString: () => '', random: testRandom() };
 			const queries = { [COLLIDABLE_QUERY]: entities };
 
 			update.preRun!(world, entities, queries, ignored);
@@ -818,7 +819,7 @@ function runBounce(units: Array<Unit>, elapsedTime = 1000, stopVelocityOnContact
 	const entities = units.map((unit, index) => createUnit(unit, index + 1));
 	const update = createPhysicsUpdate({ stopVelocityOnContact });
 
-	const world: PhysicsWorld = { gameTime: 0, elapsedTime, tick: 1, getString: () => '' };
+	const world: PhysicsWorld = { gameTime: 0, elapsedTime, tick: 1, getString: () => '', random: testRandom() };
 	const queries = { [COLLIDABLE_QUERY]: entities };
 	const ignored: EntityWorkerSystemCallbacks = {
 		entityComponentChanged: () => {},
@@ -864,7 +865,7 @@ function runDamage(health: Record<number, number>) {
 		},
 	});
 
-	const world: PhysicsWorld = { gameTime: 0, elapsedTime: 1000, tick: 1, getString: () => '' };
+	const world: PhysicsWorld = { gameTime: 0, elapsedTime: 1000, tick: 1, getString: () => '', random: testRandom() };
 	const queries = { [COLLIDABLE_QUERY]: entities };
 	const ignored: EntityWorkerSystemCallbacks = {
 		entityComponentChanged: () => {},
@@ -1082,7 +1083,7 @@ describe('death interpolation', () => {
 		const entities = bulletAndTarget();
 		const [bullet] = entities;
 
-		runOnce(update, { gameTime: 0, elapsedTime: 1000, tick: 1, getString: () => '' }, entities, deathRecordingCallbacks(died));
+		runOnce(update, { gameTime: 0, elapsedTime: 1000, tick: 1, getString: () => '', random: testRandom() }, entities, deathRecordingCallbacks(died));
 
 		expect(isDying(bullet.components.body!)).toBe(true);
 		// Target left edge is 45, bullet radius 5, so first contact is at centre 40 - not the 100 the sensor swept to.
@@ -1101,8 +1102,8 @@ describe('death interpolation', () => {
 		const callbacks = deathRecordingCallbacks(died);
 		const entities = bulletAndTarget();
 
-		runOnce(update, { gameTime: 0, elapsedTime: 1000, tick: 1, getString: () => '' }, entities, callbacks);
-		runOnce(update, { gameTime: 0, elapsedTime: 1000, tick: 2, getString: () => '' }, entities, callbacks);
+		runOnce(update, { gameTime: 0, elapsedTime: 1000, tick: 1, getString: () => '', random: testRandom() }, entities, callbacks);
+		runOnce(update, { gameTime: 0, elapsedTime: 1000, tick: 2, getString: () => '', random: testRandom() }, entities, callbacks);
 
 		// Removed once, by id, on the run after impact - and only once, since a dying body is left out of the tree.
 		expect(died).toEqual([1]);
@@ -1118,9 +1119,16 @@ describe('death interpolation', () => {
 		});
 		const entities = bulletAndTarget();
 
-		runOnce(update, { gameTime: 0, elapsedTime: 1000, tick: 1, getString: () => '' }, entities, deathRecordingCallbacks(died));
+		runOnce(update, { gameTime: 0, elapsedTime: 1000, tick: 1, getString: () => '', random: testRandom() }, entities, deathRecordingCallbacks(died));
 
 		expect(isDying(entities[0].components.body!)).toBe(false);
 		expect(died).toEqual([1]);
+	});
+});
+
+describe('worker memory', () => {
+	it('marks every physics update as needing the heap, since moving a body updates the spatial map', () => {
+		expect(physicsUpdate.requiresHeap).toBe(true);
+		expect(createPhysicsUpdate().requiresHeap).toBe(true);
 	});
 });

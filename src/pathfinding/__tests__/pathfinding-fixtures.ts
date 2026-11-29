@@ -1,3 +1,4 @@
+import { testRandom } from '../../__tests__/fixtures/random';
 import type { ComponentsOf, EntityWorkerSystemCallbacks, EntityWorkerSystemInitWorld } from '@daneren2005/shared-memory-ecs';
 import { BODY_CATEGORY_INDEX, BODY_FLAGS_INDEX, BODY_MASK_INDEX, BODY_SIZE, SHAPE_RECTANGLE } from '../../components/body-component-constants';
 import { NAVIGATION_SIZE } from '../../components/navigation-component-constants';
@@ -21,7 +22,7 @@ export function stubCallbacks(): EntityWorkerSystemCallbacks {
 }
 
 export function initWorld(): EntityWorkerSystemInitWorld {
-	return { gameTime: 0, getString: () => '' };
+	return { gameTime: 0, getString: () => '', random: testRandom() };
 }
 
 export function transformBlock(x: number, y: number, width = 32, height = 32): Float32Array {

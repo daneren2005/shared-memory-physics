@@ -1,3 +1,4 @@
+import { testRandom } from '../../__tests__/fixtures/random';
 import { storeFloat32 } from '@daneren2005/shared-memory-objects/utils/float32-atomics';
 import type { EntityWorkerSystemCallbacks, EntityWorkerSystemWorld } from '@daneren2005/shared-memory-ecs';
 import { interpolationUpdate } from '../interpolation-update';
@@ -49,7 +50,7 @@ function createEntity(prev: [number, number], current: [number, number], duratio
 // Consume the requested fraction of a step.
 function renderAt(components: { transform: Float32Array, interpolation: Float32Array }, alpha: number): [number, number] {
 	const elapsedTime = components.interpolation[INTERPOLATION_DURATION_INDEX] * alpha;
-	const world: EntityWorkerSystemWorld = { gameTime: 0, elapsedTime, getString: () => '' };
+	const world: EntityWorkerSystemWorld = { gameTime: 0, elapsedTime, getString: () => '', random: testRandom() };
 	interpolationUpdate(world, 1, components, {}, callbacks);
 
 	return [
@@ -111,7 +112,7 @@ describe('interpolation-update', () => {
 		// A step covering exactly its own frame falls out of the same arithmetic: a frame's worth of a frame-long
 		// segment is all of it.
 		const components = createEntity([0, 0], [10, 20], 16);
-		interpolationUpdate({ gameTime: 0, elapsedTime: 16, getString: () => '' }, 1, components, {}, callbacks);
+		interpolationUpdate({ gameTime: 0, elapsedTime: 16, getString: () => '', random: testRandom() }, 1, components, {}, callbacks);
 
 		expect(components.interpolation[INTERPOLATION_X_INDEX]).toEqual(10);
 		expect(components.interpolation[INTERPOLATION_Y_INDEX]).toEqual(20);
@@ -124,7 +125,7 @@ describe('interpolation-update', () => {
 		transform[TRANSFORM_Y_INDEX] = -12;
 		const interpolation = new Float32Array(INTERPOLATION_SIZE);
 
-		interpolationUpdate({ gameTime: 0, elapsedTime: 16, getString: () => '' }, 1, { transform, interpolation }, {}, callbacks);
+		interpolationUpdate({ gameTime: 0, elapsedTime: 16, getString: () => '', random: testRandom() }, 1, { transform, interpolation }, {}, callbacks);
 
 		expect(interpolation[INTERPOLATION_X_INDEX]).toEqual(40);
 		expect(interpolation[INTERPOLATION_Y_INDEX]).toEqual(-12);
@@ -220,7 +221,7 @@ function publish(components: GatedComponents, tick: number, x: number): void {
 }
 
 function render(components: GatedComponents, elapsedTime: number, committedTick: number): number {
-	const world = { gameTime: 0, elapsedTime, committedTicks: [Number.NaN, committedTick], getString: () => '' };
+	const world = { gameTime: 0, elapsedTime, committedTicks: [Number.NaN, committedTick], getString: () => '', random: testRandom() };
 	interpolationUpdate(world, 1, components, {}, callbacks);
 
 	return components.interpolation[INTERPOLATION_X_INDEX];
@@ -325,7 +326,7 @@ function simulate(lag: number, frames = 60, frameLength = FRAME, lagFor: (tick: 
 		}
 
 		// And finally the interpolation system.
-		const world: EntityWorkerSystemWorld = { gameTime: now, elapsedTime: frameLength, getString: () => '' };
+		const world: EntityWorkerSystemWorld = { gameTime: now, elapsedTime: frameLength, getString: () => '', random: testRandom() };
 		interpolationUpdate(world, 1, components, {}, callbacks);
 
 		drawn.push(interpolation[INTERPOLATION_X_INDEX]);

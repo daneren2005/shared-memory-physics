@@ -282,6 +282,8 @@ export function createPhysicsUpdate<
 			broadphaseByGroup.set(groupId, new CollisionBroadphase<T>(list, seconds, world.dynamicsCommands));
 		}
 	};
+	// Moving a body updates the shared spatial map, which allocates.
+	update.requiresHeap = true;
 
 	return update;
 }
@@ -421,7 +423,7 @@ function applyDeathInterpolation<T extends PhysicsUpdateComponents>(
 // Movement only, and the only way to get movement with no collision detection: walks an entity straight through
 // anything in its way, for something that has no business noticing the world (a particle, a camera). For
 // entities stopped by each other, build the update with createPhysicsUpdate above, which sweeps around this move.
-export function physicsUpdate<
+function movePhysics<
 	C extends ComponentMap & PhysicsComponents = PhysicsComponents,
 	T extends PhysicsUpdateComponents & EntityUpdateComponents<C> = PhysicsUpdateComponents & EntityUpdateComponents<C>,
 	W extends PhysicsWorld = PhysicsWorld,
@@ -504,5 +506,8 @@ function move(entityId: number, transform: Float32Array, moveX: number, moveY: n
 interface PositionCallbacks {
 	emitSystemEvent(event: typeof POSITION_UPDATED_EVENT, entityId: number): void
 }
+
+// Moving a body updates the shared spatial map, which allocates.
+export const physicsUpdate = /* @__PURE__ */ Object.assign(movePhysics, { requiresHeap: true });
 
 export default physicsUpdate;

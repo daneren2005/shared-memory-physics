@@ -946,6 +946,8 @@ villager.components.navigation!.navigateTo(400, 300);
 
 The grid's `(0, 0)` is the world's top-left corner and anything off it is blocked. A worker file is the same two
 lines as physics', handing `createEntitySystemWorker` the update the system was given (`pathfindingUpdate` by default).
+Pathfinding only reads shared memory, so it can use `createReadOnlyEntitySystemWorker` instead for a smaller worker;
+physics cannot, since moving a body updates the spatial map.
 
 ### The navigation block
 

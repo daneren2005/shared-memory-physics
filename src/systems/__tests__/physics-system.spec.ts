@@ -1,3 +1,4 @@
+import { testRandom } from '../../__tests__/fixtures/random';
 import PhysicsSystem, { type PhysicsSystemConfig } from '../physics-system';
 import { createPhysicsUpdate, type PhysicsWorld } from '../physics-update';
 import { POSITION_UPDATED_EVENT } from '../../constants';
@@ -87,7 +88,7 @@ describe('physics-system', () => {
 		system.queueImpulse(2, 3, 4);
 		system.queueVelocity(10, { velocityX: 7 });
 		system.queueVelocity(2, { velocityY: -9 });
-		const firstWorld: PhysicsWorld = { gameTime: 0, elapsedTime: ONE_SECOND, tick: 0, getString: () => '' };
+		const firstWorld: PhysicsWorld = { gameTime: 0, elapsedTime: ONE_SECOND, tick: 0, getString: () => '', random: testRandom() };
 		system.addDataToWorld(firstWorld);
 
 		const snapshot = firstWorld.dynamicsCommands;
@@ -100,7 +101,7 @@ describe('physics-system', () => {
 			10, 1, 2, 0, 0, 1, 7, 0,
 		]);
 
-		const secondWorld: PhysicsWorld = { gameTime: 0, elapsedTime: ONE_SECOND, tick: 0, getString: () => '' };
+		const secondWorld: PhysicsWorld = { gameTime: 0, elapsedTime: ONE_SECOND, tick: 0, getString: () => '', random: testRandom() };
 		system.addDataToWorld(secondWorld);
 		expect(secondWorld.dynamicsCommands).toBeUndefined();
 	});
@@ -387,7 +388,7 @@ function noop(): void {}
 
 // What a system would tell this run's update about reporting, the only place the answer exists.
 function reportsMoves(system: PhysicsSystem<Components, CollisionUpdateComponents>): boolean | undefined {
-	const world: PhysicsWorld = { gameTime: 0, elapsedTime: 1000, tick: 0, getString: () => '' };
+	const world: PhysicsWorld = { gameTime: 0, elapsedTime: 1000, tick: 0, getString: () => '', random: testRandom() };
 	system.addDataToWorld(world);
 
 	return world.reportMoves;
