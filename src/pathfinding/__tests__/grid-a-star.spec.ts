@@ -1,11 +1,47 @@
 import GridAStar from '../grid-a-star';
 import NavGrid from '../nav-grid';
 import { PathStatus, type Point } from '../path-search';
+import { blendedSpeed } from '../terrain-blend';
 import {
 	AGENT, CELL, center, dijkstraCost, gridFrom, legsAreClear, pathLength, randomRows, request, seededRandom, tileOf, tileRect, tilesTouched,
 } from './grid-fixtures';
 
 const raw = () => new GridAStar({ smooth: false });
+// A character a little under a tile, so its box overlaps the tiles beside a diagonal step.
+const WALKER = CELL - 4;
+
+// '=' is road at `speed`, '.' plain ground.
+function roadGrid(rows: ReadonlyArray<string>, speed: number): NavGrid {
+	const grid = new NavGrid(rows[0].length, rows.length, CELL);
+	rows.forEach((row, y) => [...row].forEach((tile, x) => {
+		if(tile === '=') {
+			grid.setTerrainSpeed(x, y, speed);
+		}
+	}));
+	return grid;
+}
+
+// Walks the path one world unit at a time at the blendedSpeed of the walker's box, as game movement does.
+function walk(grid: NavGrid, from: Point, points: ReadonlyArray<Point>, roadSpeed: number): { time: number, slowed: number } {
+	const speedAt = (tileX: number, tileY: number) => grid.terrainSpeed(tileX, tileY);
+	let time = 0;
+	let slowed = 0;
+	let previous = from;
+	for(const point of points) {
+		const length = Math.hypot(point.x - previous.x, point.y - previous.y);
+		const steps = Math.ceil(length);
+		for(let i = 0; i < steps; i++) {
+			const t = (i + 0.5) / steps;
+			const speed = blendedSpeed(previous.x + (point.x - previous.x) * t, previous.y + (point.y - previous.y) * t, WALKER / 2, WALKER / 2, CELL, speedAt);
+			time += length / steps / speed;
+			if(speed < Math.fround(roadSpeed)) {
+				slowed += length / steps;
+			}
+		}
+		previous = point;
+	}
+	return { time, slowed };
+}
 
 // Cost of an unsmoothed 4-way path from a tile centre: every tile it steps into.
 function rawCost(grid: NavGrid, points: ReadonlyArray<Point>): number {
@@ -430,6 +466,75 @@ describe('GridAStar', () => {
 			const result = raw().findPath(grid, request(from, to));
 
 			expect(rawCost(grid, result.points)).toBeCloseTo(dijkstraCost(grid, tileOf(from), tileOf(to)));
+		});
+
+		describe('zigzag roads', () => {
+			const staircase = [
+				'==......',
+				'.==.....',
+				'..==....',
+				'...==...',
+				'....==..',
+				'.....==.',
+				'......==',
+			];
+			const shallowStaircase = [
+				'===.........',
+				'..===.......',
+				'....===.....',
+				'......===...',
+				'........===.',
+				'..........==',
+			];
+
+			const steepStaircase = [
+				'====.........',
+				'...====......',
+				'......====...',
+				'.........====',
+			];
+
+			it.each([1.15, 1.45, 2])('walks a 45 degree staircase road at speed %d in one straight line at full road speed', speed => {
+				const grid = roadGrid(staircase, speed);
+				const from = center(0, 0);
+
+				const result = new GridAStar({ diagonal: true }).findPath(grid, request(from, center(7, 6), WALKER));
+
+				expect(result.points).toEqual([center(7, 6)]);
+				expect(walk(grid, from, result.points, speed).slowed).toBe(0);
+			});
+
+			it.each([
+				['45 degree', staircase, 1.15],
+				['45 degree', staircase, 1.45],
+				['2:1', shallowStaircase, 1.15],
+				['2:1', shallowStaircase, 1.45],
+				['3:1', steepStaircase, 1.15],
+				['3:1', steepStaircase, 1.45],
+			])('never smooths a %s staircase road at speed %d into a slower walk', (_name, rows, speed) => {
+				const grid = roadGrid(rows, speed);
+				const from = center(0, 0);
+				const last = rows.length - 1;
+				const to = center(rows[last].lastIndexOf('='), last);
+
+				const smoothed = new GridAStar({ diagonal: true }).findPath(grid, request(from, to, WALKER));
+				const unsmoothed = new GridAStar({ diagonal: true, smooth: false }).findPath(grid, request(from, to, WALKER));
+
+				// Smoothing samples each leg more coarsely than this walk does.
+				expect(walk(grid, from, smoothed.points, speed).time).toBeLessThanOrEqual(walk(grid, from, unsmoothed.points, speed).time * 1.005);
+			});
+
+			it('cuts across a 2:1 zigzag road when that beats following it tile by tile', () => {
+				const grid = roadGrid(shallowStaircase, 1.15);
+				const from = center(0, 0);
+				const to = center(11, 5);
+
+				const smoothed = new GridAStar({ diagonal: true }).findPath(grid, request(from, to, WALKER));
+				const unsmoothed = new GridAStar({ diagonal: true, smooth: false }).findPath(grid, request(from, to, WALKER));
+
+				expect(smoothed.points.length).toBeLessThan(unsmoothed.points.length);
+				expect(walk(grid, from, smoothed.points, 1.15).time).toBeLessThan(walk(grid, from, unsmoothed.points, 1.15).time);
+			});
 		});
 	});
 

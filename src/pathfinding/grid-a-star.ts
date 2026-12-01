@@ -3,6 +3,7 @@ import type NavGrid from './nav-grid';
 import { PathStatus, type PathRequest, type PathResult, type PathSearch, type PathStatusValue, type Point } from './path-search';
 import { smoothPath } from './smooth-path';
 import { sweepCost } from './line-of-sight';
+import { FULL_SPEED_COVERAGE } from './terrain-blend';
 
 export interface GridAStarOptions {
 	// 8-way movement. Diagonals never squeeze between two blocked tiles. Defaults to 4-way.
@@ -15,6 +16,8 @@ export interface GridAStarOptions {
 	clearance?: number
 	// How far (in tiles) a blocked start or goal is moved to find open ground.
 	relocateRadius?: number
+	// Smoothing times shortcuts by blendedSpeed with this threshold; it should match how the game moves walkers.
+	fullSpeedCoverage?: number
 }
 
 const DEFAULT_MAX_ITERATIONS = 50_000;
@@ -37,6 +40,7 @@ export default class GridAStar implements PathSearch {
 	private readonly smooth: boolean;
 	private readonly clearance: number;
 	private readonly relocateRadius: number;
+	private readonly fullSpeedCoverage: number;
 	private readonly heap = new MinHeap(256);
 	private cost = new Float64Array(0);
 	private parent = new Int32Array(0);
@@ -50,6 +54,7 @@ export default class GridAStar implements PathSearch {
 		this.smooth = options.smooth ?? true;
 		this.clearance = options.clearance ?? DEFAULT_CLEARANCE;
 		this.relocateRadius = options.relocateRadius ?? DEFAULT_RELOCATE_RADIUS;
+		this.fullSpeedCoverage = options.fullSpeedCoverage ?? FULL_SPEED_COVERAGE;
 	}
 
 	findPath(grid: NavGrid, request: PathRequest): PathResult {
@@ -97,7 +102,7 @@ export default class GridAStar implements PathSearch {
 
 		const halfWidth = request.agentWidth / 2;
 		const halfHeight = request.agentHeight / 2;
-		const points = this.smooth ? smoothPath(grid, polyline, halfWidth, halfHeight, this.clearance) : withoutRepeats(polyline);
+		const points = this.smooth ? smoothPath(grid, polyline, halfWidth, halfHeight, this.clearance, this.fullSpeedCoverage) : withoutRepeats(polyline);
 		return { status, points: points.slice(1), iterations: search.iterations };
 	}
 

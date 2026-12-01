@@ -209,6 +209,8 @@ export { PathStatus } from './pathfinding/path-search';
 export type { PathRequest, PathResult, PathSearch, PathStatusValue, Point } from './pathfinding/path-search';
 export { sweepCost } from './pathfinding/line-of-sight';
 export { smoothPath } from './pathfinding/smooth-path';
+export { FULL_SPEED_COVERAGE, blendedSpeed, boxCoverage } from './pathfinding/terrain-blend';
+export type { TileSpeed, TileTest } from './pathfinding/terrain-blend';
 export { FollowStep, followPath } from './pathfinding/follow-path';
 export type { FollowStepValue } from './pathfinding/follow-path';
 export {

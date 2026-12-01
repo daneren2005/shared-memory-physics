@@ -1,23 +1,29 @@
 import { sweepCost } from './line-of-sight';
 import type NavGrid from './nav-grid';
 import type { Point } from './path-search';
+import { blendedSpeed, FULL_SPEED_COVERAGE, type TileSpeed } from './terrain-blend';
 
 // Turns checked ahead of each kept point; bounds smoothing to O(turns x LOOKAHEAD) sweeps on a long staircase.
 const LOOKAHEAD = 24;
+// The blend changes smoothly, so a few samples per tile time a leg to within a fraction of a percent.
+const SAMPLES_PER_TILE = 8;
 
 // Terrain-aware string pulling over a walkable polyline (start first). A corner is only cut when the straight line is
-// clear with `clearance` to spare and, costing it at the slowest terrain it touches, is no dearer than the stretch it
-// replaces, so a path that detoured around mud is not pulled back through it.
-export function smoothPath(grid: NavGrid, points: ReadonlyArray<Point>, halfWidth: number, halfHeight: number, clearance: number): Array<Point> {
+// clear with `clearance` to spare and is no slower to walk than the stretch it replaces, timed at the blendedSpeed of
+// the mover's box, so a path that detoured around mud is not pulled back through it.
+export function smoothPath(
+	grid: NavGrid, points: ReadonlyArray<Point>, halfWidth: number, halfHeight: number, clearance: number, fullSpeedCoverage = FULL_SPEED_COVERAGE,
+): Array<Point> {
 	const polyline = dropDuplicates(points);
 	if(polyline.length <= 2) {
 		return polyline;
 	}
 
-	// Costed without the clearance: the unsmoothed path legitimately brushes walls.
+	const speedAt: TileSpeed = (tileX, tileY) => grid.terrainSpeed(tileX, tileY);
+	const timeOf = (a: Point, b: Point, budget: number) => walkTime(grid, a, b, halfWidth, halfHeight, speedAt, fullSpeedCoverage, budget);
 	const travelled = new Float64Array(polyline.length);
 	for(let i = 1; i < polyline.length; i++) {
-		travelled[i] = travelled[i - 1] + segmentCost(grid, polyline[i - 1], polyline[i], halfWidth, halfHeight);
+		travelled[i] = travelled[i - 1] + timeOf(polyline[i - 1], polyline[i], Infinity);
 	}
 
 	const turns = [0];
@@ -37,10 +43,12 @@ export function smoothPath(grid: NavGrid, points: ReadonlyArray<Point>, halfWidt
 		for(let candidate = from + 2; candidate <= last; candidate++) {
 			const a = polyline[turns[from]];
 			const b = polyline[turns[candidate]];
-			const perUnit = sweepCost(grid, a.x, a.y, b.x, b.y, halfWidth + clearance, halfHeight + clearance);
-			const straight = Math.hypot(b.x - a.x, b.y - a.y) * perUnit;
-			// Tolerance for float noise; any real saving or loss is whole world units.
-			if(Number.isFinite(straight) && straight <= travelled[turns[candidate]] - travelled[turns[from]] + 1e-6) {
+			if(!Number.isFinite(sweepCost(grid, a.x, a.y, b.x, b.y, halfWidth + clearance, halfHeight + clearance))) {
+				continue;
+			}
+			// Tolerance for float noise; any real saving or loss is far bigger.
+			const budget = travelled[turns[candidate]] - travelled[turns[from]] + 1e-6;
+			if(timeOf(a, b, budget) <= budget) {
 				to = candidate;
 			}
 		}
@@ -50,11 +58,22 @@ export function smoothPath(grid: NavGrid, points: ReadonlyArray<Point>, halfWidt
 	return result;
 }
 
-function segmentCost(grid: NavGrid, a: Point, b: Point, halfWidth: number, halfHeight: number): number {
+// Time to walk a to b at unit base speed, or Infinity once it passes `budget`, which ends a hopeless shortcut early.
+function walkTime(
+	grid: NavGrid, a: Point, b: Point, halfWidth: number, halfHeight: number, speedAt: TileSpeed, fullSpeedCoverage: number, budget: number,
+): number {
 	const length = Math.hypot(b.x - a.x, b.y - a.y);
-	const perUnit = sweepCost(grid, a.x, a.y, b.x, b.y, halfWidth, halfHeight);
-	// Legs off a blocked start still need a price; the tile walked into is the best guess.
-	return length * (Number.isFinite(perUnit) ? perUnit : 1 / grid.terrainSpeed(grid.tileOf(b.x), grid.tileOf(b.y)));
+	const samples = Math.max(1, Math.ceil(length / grid.cellSize * SAMPLES_PER_TILE));
+	const step = length / samples;
+	let time = 0;
+	for(let i = 0; i < samples; i++) {
+		const t = (i + 0.5) / samples;
+		time += step / blendedSpeed(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, halfWidth, halfHeight, grid.cellSize, speedAt, fullSpeedCoverage);
+		if(time > budget) {
+			return Infinity;
+		}
+	}
+	return time;
 }
 
 function isCollinear(a: Point, b: Point, c: Point): boolean {

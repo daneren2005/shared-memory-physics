@@ -995,6 +995,10 @@ At the end of an incomplete path it asks for the rest itself and reports `Waitin
   walks out rather than being relocated past a wall.
 - Paths are smoothed (string pulled) where the straight line is clear and no slower. A mover is placed by its
   footprint, so one bigger than a tile only fits gaps its whole box fits.
+- Shortcuts are timed at `blendedSpeed` of the mover's box: each tile's time cost weighted by how much of the box it
+  covers, or a speed outright once `FULL_SPEED_COVERAGE` (75%) of the box is on tiles that fast. Movers should be
+  moved by the same rule (`GridAStar`'s `fullSpeedCoverage` sets the threshold), or smoothing's choices will not be
+  the quickest.
 
 ### Configuring it
 
@@ -1024,7 +1028,8 @@ Gates get a grid per set of gate categories a mover's mask takes in, cloned from
 such a mover searches, so gates nobody collides with cost nothing.
 
 The search itself is swappable: anything implementing `PathSearch` (`findPath(grid, request)`) can be passed as
-`search`. `NavGrid`, `GridAStar`, `sweepCost` and `smoothPath` are exported for use on their own too.
+`search`. `NavGrid`, `GridAStar`, `sweepCost`, `smoothPath`, `blendedSpeed` and `boxCoverage` are exported for use on
+their own too.
 
 ## Examples
 
