@@ -2,6 +2,7 @@ import { testRandom } from '../../__tests__/fixtures/random';
 import { setEntityPosition } from '../set-entity-position';
 import { createTestWorld, type TestWorld } from '../../__tests__/fixtures/world';
 import { SHAPE_CAPSULE } from '../../components/body-component-constants';
+import { INTERPOLATION_SIZE, INTERPOLATION_SNAP_INDEX } from '../../components/interpolation-component-constants';
 import { TRANSFORM_SIZE, TRANSFORM_X_INDEX, TRANSFORM_Y_INDEX } from '../../components/transform-component-constants';
 import type { PhysicalSystemWorld } from '../../world';
 import { addPhysicalWorldData } from '../add-physical-world-data';
@@ -64,6 +65,17 @@ describe('setEntityPosition', () => {
 
 		expect(transform[TRANSFORM_X_INDEX]).toBe(12.5);
 		expect(transform[TRANSFORM_Y_INDEX]).toBe(-7.25);
+	});
+
+	it('flags a snap for interpolation after placing the transform', () => {
+		const transform = new Float32Array(TRANSFORM_SIZE);
+		const interpolation = new Float32Array(INTERPOLATION_SIZE);
+		const workerWorld: PhysicalSystemWorld = { gameTime: 0, elapsedTime: 50, getString: () => '', random: testRandom() };
+
+		setEntityPosition(workerWorld, { entityId: 1, components: { transform, interpolation } }, { x: 10, y: 20 });
+
+		expect(interpolation[INTERPOLATION_SNAP_INDEX]).toBe(1);
+		expect(transform[TRANSFORM_X_INDEX]).toBe(10);
 	});
 
 	it('ignores an entity without a transform', () => {

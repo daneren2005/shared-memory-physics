@@ -1,4 +1,4 @@
-import { loadFloat32 } from '@daneren2005/shared-memory-objects/utils/float32-atomics';
+import { exchangeFloat32, loadFloat32, storeFloat32 } from '@daneren2005/shared-memory-objects/utils/float32-atomics';
 import { BACKLOG_CATCHUP_RATE, BACKLOG_TARGET_STEPS } from '../constants';
 import type { EntityUpdateFunction, EntityWorkerSystemWorld } from '@daneren2005/shared-memory-ecs';
 import type { InterpolationComponents, InterpolationUpdateComponents } from '../components/registry';
@@ -14,6 +14,7 @@ import {
 	INTERPOLATION_TARGET_Y_INDEX,
 	INTERPOLATION_SYNCED_STEP_DURATION_INDEX,
 	INTERPOLATION_REMAINING_DURATION_INDEX,
+	INTERPOLATION_SNAP_INDEX,
 	INTERPOLATION_SYNCED_DURATION_INDEX,
 	INTERPOLATION_SYNCED_TICK_INDEX,
 	INTERPOLATION_TICK_INDEX,
@@ -33,6 +34,8 @@ export const interpolationUpdate: EntityUpdateFunction<InterpolationComponents, 
 	const interpolation = components.interpolation;
 	const transform = components.transform;
 
+	// Taken before the transform is read, so its teleport is visible in it and a later one raises the flag again.
+	const snap = exchangeFloat32(interpolation, INTERPOLATION_SNAP_INDEX, 0) === 1;
 	// Accept the transform and timing only if physics completed one consistent publication.
 	const before = loadFloat32(interpolation, INTERPOLATION_TICK_INDEX);
 	let duration = interpolation[INTERPOLATION_DURATION_INDEX];
@@ -45,6 +48,7 @@ export const interpolationUpdate: EntityUpdateFunction<InterpolationComponents, 
 	// A torn or not-yet-committed publication falls back to the one it replaced, so every entity of a physics run
 	// renders the same step even while the worker is part way through publishing it.
 	const committedTick = world.committedTicks?.[interpolation[INTERPOLATION_CHANNEL_INDEX]];
+	let fromPrevious = false;
 	if(committedTick !== undefined && !Number.isNaN(committedTick) && !(coherent && after <= committedTick)) {
 		const previousBefore = loadFloat32(interpolation, INTERPOLATION_PREVIOUS_TICK_INDEX);
 		duration = interpolation[INTERPOLATION_PREVIOUS_DURATION_INDEX];
@@ -53,6 +57,22 @@ export const interpolationUpdate: EntityUpdateFunction<InterpolationComponents, 
 		y = interpolation[INTERPOLATION_PREVIOUS_Y_INDEX];
 		after = loadFloat32(interpolation, INTERPOLATION_PREVIOUS_TICK_INDEX);
 		coherent = previousBefore === after;
+		fromPrevious = true;
+	}
+
+	if(snap) {
+		// The previous slot may predate the teleport, so hold until the live transform can be read.
+		if(!coherent || fromPrevious) {
+			storeFloat32(interpolation, INTERPOLATION_SNAP_INDEX, 1);
+			return;
+		}
+		interpolation[INTERPOLATION_X_INDEX] = interpolation[INTERPOLATION_TARGET_X_INDEX] = x;
+		interpolation[INTERPOLATION_Y_INDEX] = interpolation[INTERPOLATION_TARGET_Y_INDEX] = y;
+		interpolation[INTERPOLATION_SYNCED_STEP_DURATION_INDEX] = duration;
+		interpolation[INTERPOLATION_SYNCED_TICK_INDEX] = after;
+		interpolation[INTERPOLATION_SYNCED_DURATION_INDEX] = totalDuration;
+		interpolation[INTERPOLATION_REMAINING_DURATION_INDEX] = 0;
+		return;
 	}
 
 	if(!coherent) {

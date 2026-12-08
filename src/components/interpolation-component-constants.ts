@@ -21,4 +21,6 @@ export const INTERPOLATION_PREVIOUS_DURATION_INDEX = 14;
 export const INTERPOLATION_PREVIOUS_TOTAL_DURATION_INDEX = 15;
 // Previous-slot stamp follows the same NaN-while-writing protocol.
 export const INTERPOLATION_PREVIOUS_TICK_INDEX = 16;
-export const INTERPOLATION_SIZE = 17;
+// Set to 1 by setEntityPosition and cleared by the reader, which jumps rather than lerps to the teleported transform.
+export const INTERPOLATION_SNAP_INDEX = 17;
+export const INTERPOLATION_SIZE = 18;

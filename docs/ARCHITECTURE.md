@@ -71,7 +71,7 @@ main thread                              worker thread (optional)
 | `actions/add-physical-world-data.ts` | Copies the shared spatial-map memory handles into a system's run data. | `addPhysicalWorldData` |
 | `actions/snap-entity.ts` | Resets render interpolation to the entity's transform after a teleport. | `snapEntity`, `SnappableEntity` |
 | `actions/start-spawn-interpolation.ts` | Seeds a moving spawn's render segment and jumps its transform forward without a sweep. | `startSpawnInterpolation`, `SpawnableEntity`, `SpawnInterpolationOptions` |
-| `actions/set-entity-position.ts` | Sets an absolute position in raw entity blocks and refreshes the shared spatial map on the calling thread. Does not sweep or change interpolation. | `setEntityPosition` |
+| `actions/set-entity-position.ts` | Sets an absolute position in raw entity blocks and refreshes the shared spatial map on the calling thread. Does not sweep; counts a snap in a passed interpolation block. | `setEntityPosition` |
 | `systems/spatial-bounds.ts` | Converts transform/body shapes to the axis-aligned bounds stored in the live spatial map. | `spatialBounds` (internal) |
 | `world.ts` | `BaseWorld` subclass that owns the live `SharedSpatialMap`, tracks entity/component lifecycle, exposes entity-level searches, and supplies map handles to worker worlds. Its optional entity generic preserves a consumer's registered wrapper union through lifecycle events and spatial results. | `PhysicalWorld`, `PhysicalWorldEntity`, `PhysicalWorldOptions` |
 | `systems/interpolation-system.ts` | Main-thread system that runs the per-frame render-position lerp; snapshots committed physics ticks per run. | `InterpolationSystem`, `InterpolationSystemConfig` |
@@ -184,7 +184,9 @@ velocity command supplies jumping, and its worker-safe collision callback queues
   after the library physics call must use `updateSpatialMap`; a main-thread edit uses `updateSpatialEntity`.
   `setEntityPosition(world, entity, position)` combines an absolute raw-block placement with its spatial update
   on either backend. Each coordinate is stored atomically; the transform and index are not a single transaction.
-  It does not sweep for collisions or reset interpolation.
+  It does not sweep for collisions. Given an interpolation block it sets `INTERPOLATION_SNAP_INDEX` after the
+  transform. The reader exchanges the flag to 0 before reading the transform and jumps; while it would draw from the
+  previous slot (which may predate the teleport) it puts the flag back and holds.
 - **`POSITION_UPDATED_EVENT` carries only ids**, as one array per run (never per entity — that's the
   whole point). The worker only pays for it when someone is listening (`reportMoves`).
 - **`filter` vs `scope` on `PhysicsSystem`.** Both are query filters the ECS applies at gather time

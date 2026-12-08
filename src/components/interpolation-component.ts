@@ -147,7 +147,7 @@ export const interpolationLayout: ComponentLayout<Float32Array, InterpolationCon
 		const x = config.x ?? 0;
 		const y = config.y ?? 0;
 		// Seed both the render position and cached target at spawn; duration 0 means no published step yet.
-		return [x, y, 0, 0, 0, 0, 0, 0, x, y, 0, 0, x, y, 0, 0, 0];
+		return [x, y, 0, 0, 0, 0, 0, 0, x, y, 0, 0, x, y, 0, 0, 0, 0];
 	},
 };
 

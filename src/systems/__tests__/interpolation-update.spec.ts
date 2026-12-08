@@ -12,6 +12,7 @@ import {
 	INTERPOLATION_PREVIOUS_X_INDEX,
 	INTERPOLATION_PREVIOUS_Y_INDEX,
 	INTERPOLATION_SIZE,
+	INTERPOLATION_SNAP_INDEX,
 	INTERPOLATION_SYNCED_TICK_INDEX,
 	INTERPOLATION_TICK_INDEX,
 	INTERPOLATION_TOTAL_DURATION_INDEX,
@@ -57,6 +58,13 @@ function renderAt(components: { transform: Float32Array, interpolation: Float32A
 		components.interpolation[INTERPOLATION_X_INDEX],
 		components.interpolation[INTERPOLATION_Y_INDEX],
 	];
+}
+
+// Mirrors setEntityPosition, which is tested on its own.
+function teleport(components: { transform: Float32Array, interpolation: Float32Array }, x: number, y: number): void {
+	components.transform[TRANSFORM_X_INDEX] = x;
+	components.transform[TRANSFORM_Y_INDEX] = y;
+	components.interpolation[INTERPOLATION_SNAP_INDEX] = 1;
 }
 
 function createTearing(prev: [number, number], current: [number, number]) {
@@ -106,6 +114,18 @@ describe('interpolation-update', () => {
 			expect(x).toBeGreaterThanOrEqual(0);
 			expect(x).toBeLessThanOrEqual(10);
 		}
+	});
+
+	it('jumps to a teleport instead of sliding there, then blends on from it', () => {
+		const components = createEntity([0, 0], [10, 20]);
+		expect(renderAt(components, 0.5)).toEqual([5, 10]);
+		teleport(components, 500, 600);
+		expect(renderAt(components, 0.2)).toEqual([500, 600]);
+
+		components.transform[TRANSFORM_X_INDEX] = 510;
+		components.interpolation[INTERPOLATION_TOTAL_DURATION_INDEX] += 50;
+		storeFloat32(components.interpolation, INTERPOLATION_TICK_INDEX, 2);
+		expect(renderAt(components, 0.5)).toEqual([505, 600]);
 	});
 
 	it('draws where the simulation is when physics runs every frame', () => {
@@ -178,6 +198,18 @@ describe('interpolation-update', () => {
 			storeFloat32(components.interpolation, INTERPOLATION_TICK_INDEX, Number.NaN);
 
 			expect(renderAt(components, 0.5)).toEqual([3, 6]);
+		});
+
+		it('holds a teleport until the publication it lands in is whole', () => {
+			const components = createEntity([0, 0], [10, 20]);
+			renderAt(components, 0.5);
+			storeFloat32(components.interpolation, INTERPOLATION_TICK_INDEX, Number.NaN);
+			teleport(components, 500, 600);
+
+			expect(renderAt(components, 0.2)).toEqual([5, 10]);
+			storeFloat32(components.interpolation, INTERPOLATION_TICK_INDEX, 2);
+			expect(renderAt(components, 0.2)).toEqual([500, 600]);
+			expect(components.interpolation[INTERPOLATION_SNAP_INDEX]).toBe(0);
 		});
 
 		// Publish during the transform read to invalidate the earlier timing snapshot.
@@ -260,6 +292,17 @@ describe('interpolation-update gated on a committed run', () => {
 
 		expect(render(components, 25, 1)).toBeCloseTo(10, 4);
 		expect(render(components, 25, 2)).toBeCloseTo(15, 4);
+	});
+
+	it('holds a teleport while the step before it is drawn, then jumps once its run commits', () => {
+		const components = createGated([0, 0], [10, 0]);
+		render(components, 50, 1);
+		startPublishing(components, 20);
+		teleport(components, 500, 0);
+		storeFloat32(components.interpolation, INTERPOLATION_TICK_INDEX, 2);
+
+		expect(render(components, 25, 1)).toBeCloseTo(10, 4);
+		expect(render(components, 25, 2)).toBe(500);
 	});
 
 	it('is ungated for an entity no registered system published', () => {

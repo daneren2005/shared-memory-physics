@@ -867,9 +867,10 @@ setEntityPosition(workerWorld, { entityId, components }, { x: 300, y: 400 });
 
 It accepts raw query/update blocks, ignores entities without a transform, and uses the optional body for
 shape-aware bounds. Each coordinate is stored atomically; the position and index update are not one transaction.
-It performs no collision sweep and does not change velocity or interpolation. For an interpolated teleport,
-reset the render state separately with `snapEntity` on the entity wrapper. Without a spatial map in the run
-world, it only writes the transform. Share the map with custom workers as described below.
+It performs no collision sweep and does not change velocity. Pass the raw `interpolation` block too and the
+teleport is drawn as a jump rather than a slide: it flags a snap that the interpolation reader picks up once the
+new transform is published, with no main-thread `snapEntity` needed. Without a spatial map in the run world, it only
+writes the transform. Share the map with custom workers as described below.
 
 Games with registered ECS wrapper classes can pass their entity union as `PhysicalWorld`'s second generic. The
 world's entity map, lifecycle callbacks, and spatial-query results then retain that union instead of widening to
