@@ -263,7 +263,7 @@ Interpolation caches the last coherent target and step duration in consumer-owne
 
 ## Thread / dependency notes
 
-- `@daneren2005/shared-memory-ecs` (1.5.1+) and `-objects` are **peer deps** — a game must register these
+- `@daneren2005/shared-memory-ecs` (^1.12.0) and `-objects` are **peer deps** — a game must register these
   components against the same ECS copy it builds its world with.
 - `flatbush` is a real runtime dependency (the R-tree).
 - Shared system constants live in dependency-free `constants.ts`; importing event/query names or timing
