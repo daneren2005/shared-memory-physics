@@ -1,4 +1,4 @@
-import { createPathfindingUpdate, GridAStar, setNavigationTerrainSpeed } from '@daneren2005/shared-memory-physics';
+import { createPathfindingUpdate, GridAStar } from '@daneren2005/shared-memory-physics';
 import type {
 	NavGrid,
 	PathfindingInitData,
@@ -11,6 +11,7 @@ import type {
 import type { EntityUpdateComponents } from '@daneren2005/shared-memory-ecs';
 import type { Components } from '../world';
 import type { TerrainData } from './terrain';
+import { syncTerrain, type TerrainSync } from './terrain-sync';
 
 // Collide categories the pathfinding examples use. A gate only stops movers whose collide mask takes it in, both
 // for physics and for pathfinding, so one door can be a wall to some movers and open floor to others.
@@ -27,8 +28,7 @@ export type ExamplePathfindingComponents = PathfindingUpdateComponents & EntityU
 export interface ExamplePathfindingWorld extends PathfindingWorld {
 	searchSettings?: SearchSettings
 	terrain?: TerrainData
-	// An object because the init result is re-assigned onto a fresh world each run; a plain number would reset.
-	terrainSync?: { version: number }
+	terrainSync?: TerrainSync
 }
 
 export interface ExamplePathfindingInitData extends PathfindingInitData {
@@ -62,21 +62,7 @@ export const examplePathfindingUpdate = createPathfindingUpdate<Components, Exam
 		if(world.searchSettings) {
 			search.settings = world.searchSettings;
 		}
-
-		const { terrain, terrainSync } = world;
-		if(!terrain || !terrainSync) {
-			return;
-		}
-		const version = Atomics.load(terrain.version, 0);
-		if(version === terrainSync.version) {
-			return;
-		}
-		terrainSync.version = version;
-		for(let y = 0; y < terrain.tilesHigh; y++) {
-			for(let x = 0; x < terrain.tilesWide; x++) {
-				setNavigationTerrainSpeed(world.navigation, x, y, terrain.speeds[y * terrain.tilesWide + x]);
-			}
-		}
+		syncTerrain(world.navigation, world.terrain, world.terrainSync);
 	},
 });
 

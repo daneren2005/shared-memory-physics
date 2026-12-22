@@ -2,6 +2,7 @@ import { PathStatus, shapeHalfHeight, shapeHalfWidth, SHAPE_RECTANGLE } from '@d
 import type { NavGrid, NavigationComponent, Rect } from '@daneren2005/shared-memory-physics';
 import type { BaseEntity } from '@daneren2005/shared-memory-ecs';
 import type { GameObjects } from 'phaser';
+import type { EntityStyle } from './example';
 import type { TerrainData } from './systems/terrain';
 import type { Components, Config } from './world';
 
@@ -11,6 +12,8 @@ export const MUD_SPEED = 0.3;
 export const ROAD_SPEED = 2;
 export const GATE_COLOR = 0xF59E0B;
 export const OPEN_GATE_COLOR = 0x22C55E;
+// The renderer's own grey for scenery is too close to the roads.
+export const obstacleStyle: EntityStyle = { color: 0x8B5CF6, alpha: 0.75 };
 
 const MUD_COLOR = 0x78350F;
 const ROAD_COLOR = 0xA8A29E;

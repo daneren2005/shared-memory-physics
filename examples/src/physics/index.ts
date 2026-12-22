@@ -6,6 +6,7 @@ import { breakoutUpdate } from './breakout-update';
 import { bulletHellUpdate } from './bullet-hell-update';
 import { platformerUpdate } from './platformer-update';
 import { sweepUpdate } from './sweep-update';
+import { waterPhysicsUpdate } from './water-update';
 
 // An update function and the worker that runs it, kept together because they have to agree: whatever a game
 // hands `PhysicsSystem` as its `updateFunction` for the in-process fallback must be the same function its
@@ -28,6 +29,7 @@ export interface PhysicsBackend {
 //   - `bulletHell` is the same again, with a callback that kills a bullet the instant it touches anything and
 //     reports the ones that reach the player.  The bullets are sensors, so the callback is all that acts on a
 //     bullet contact - the sweep passes movers straight through them - see ./bullet-hell-update.ts.
+//   - `water` is `sweep` with velocity stopped on contact, so gravity does not build up in a crate at rest.
 //   - `movement` is the library's own `physicsUpdate` with nothing on top: it integrates the velocity, publishes
 //     the interpolation step, and notices nothing around it.  Boids run on this - what turns them is a steering
 //     system of the example's own (see ../systems/steering-system.ts), so the physics half is the plain one.
@@ -47,6 +49,10 @@ export const PHYSICS_BACKENDS = {
 	platformer: {
 		updateFunction: platformerUpdate,
 		getWorker: () => new Worker(new URL('./platformer.worker.ts', import.meta.url), { type: 'module' }),
+	},
+	water: {
+		updateFunction: waterPhysicsUpdate,
+		getWorker: () => new Worker(new URL('./water.worker.ts', import.meta.url), { type: 'module' }),
 	},
 	movement: {
 		updateFunction: physicsUpdate,

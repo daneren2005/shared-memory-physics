@@ -201,6 +201,12 @@ export type { DeathInterpolationEntity, PhysicsCallbackWorld, PhysicsGroupConfig
 export { default as PhysicsSystem } from './systems/physics-system';
 export type { PhysicsSystemConfig, VelocityAssignment } from './systems/physics-system';
 
+export { default as CrowdSteering } from './actions/crowd-steering';
+export type { CrowdSteeringOptions } from './actions/crowd-steering';
+
+export { default as SharedGrid } from './grid/shared-grid';
+export type { GridArray, GridArrayConstructor, SharedGridData, SharedGridOptions } from './grid/shared-grid';
+
 export { default as NavGrid } from './pathfinding/nav-grid';
 export type { Rect, TileRange } from './pathfinding/nav-grid';
 export { default as GridAStar } from './pathfinding/grid-a-star';
@@ -242,6 +248,21 @@ export type {
 } from './pathfinding/pathfinding-update';
 export { default as PathfindingSystem } from './pathfinding/pathfinding-system';
 export type { PathfindingSystemConfig } from './pathfinding/pathfinding-system';
+export { default as FlowField } from './pathfinding/flow-field';
+export type { FlowFieldData, FlowFieldOptions } from './pathfinding/flow-field';
+export { default as FlowFieldSearch } from './pathfinding/flow-field-search';
+export type { FlowFieldFillOptions } from './pathfinding/flow-field-search';
+export { FLOW_CROWD_QUERY, createFlowFieldUpdate, flowFieldUpdate } from './pathfinding/flow-field-update';
+export type {
+	FlowCrowdSettings,
+	FlowFieldInitData,
+	FlowFieldState,
+	FlowFieldUpdateFunction,
+	FlowFieldUpdateOptions,
+	FlowFieldWorld,
+} from './pathfinding/flow-field-update';
+export { default as FlowFieldSystem } from './pathfinding/flow-field-system';
+export type { FlowFieldSystemConfig } from './pathfinding/flow-field-system';
 
 export { default as interpolationUpdate } from './systems/interpolation-update';
 export type { InterpolationWorld } from './systems/interpolation-update';

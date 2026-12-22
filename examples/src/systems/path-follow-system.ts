@@ -31,6 +31,12 @@ export default class PathFollowSystem extends EntityWorkerSystem<Components, Pat
 		this.settings = options.settings;
 	}
 
+	// The update's `init` hook only runs on a load, which a world filled with loadEntity and then init()ed never does.
+	async init(): Promise<void> {
+		await super.init();
+		await this.finishLoading();
+	}
+
 	addDataToWorld(world: PathFollowWorld): void {
 		world.follow = this.settings;
 	}

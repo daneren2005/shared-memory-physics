@@ -29,6 +29,7 @@ export default class NavGrid {
 	// so it never joins two regions.
 	private regions: Int32Array;
 	private regionsDirty = true;
+	private changes = 0;
 
 	constructor(tilesWide: number, tilesHigh: number, cellSize: number) {
 		if(!Number.isInteger(tilesWide) || !Number.isInteger(tilesHigh) || tilesWide <= 0 || tilesHigh <= 0) {
@@ -55,6 +56,11 @@ export default class NavGrid {
 
 	get tileCount(): number {
 		return this.tilesWide * this.tilesHigh;
+	}
+
+	// Goes up whenever a blocker or terrain speed changes.
+	get version(): number {
+		return this.changes;
 	}
 
 	get maxSpeed(): number {
@@ -124,6 +130,7 @@ export default class NavGrid {
 			}
 		}
 		this.regionsDirty = true;
+		this.changes++;
 	}
 
 	// Must be given the same rect that was added.
@@ -138,6 +145,7 @@ export default class NavGrid {
 			}
 		}
 		this.regionsDirty = true;
+		this.changes++;
 	}
 
 	// A multiplier on walking speed: 1.5 for a road, 0.5 for mud.
@@ -148,7 +156,12 @@ export default class NavGrid {
 		if(!this.inBounds(tileX, tileY)) {
 			return;
 		}
-		this.speeds[this.index(tileX, tileY)] = speed;
+		const i = this.index(tileX, tileY);
+		const previous = this.speeds[i];
+		this.speeds[i] = speed;
+		if(this.speeds[i] !== previous) {
+			this.changes++;
+		}
 		this.fastestSpeed = Math.max(this.fastestSpeed, speed);
 	}
 

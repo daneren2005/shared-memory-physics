@@ -11,6 +11,7 @@ import {
 	MUD_SPEED,
 	obstacleRect,
 	OPEN_GATE_COLOR,
+	obstacleStyle,
 	pathStatus,
 	repath,
 	ROAD_SPEED,
@@ -245,7 +246,7 @@ export const pathfinding: Example = {
 
 	entityStyle(_runtime, entity): EntityStyle | undefined {
 		if(!scene?.obstacles.some(obstacle => obstacle.gate && obstacle.entity === entity)) {
-			return undefined;
+			return entity.components.velocity ? undefined : obstacleStyle;
 		}
 		gateStyle.color = settings.canOpenDoors ? OPEN_GATE_COLOR : GATE_COLOR;
 		return gateStyle;

@@ -1032,6 +1032,116 @@ The search itself is swappable: anything implementing `PathSearch` (`findPath(gr
 `search`. `NavGrid`, `GridAStar`, `sweepCost`, `smoothPath`, `blendedSpeed` and `boxCoverage` are exported for use on
 their own too.
 
+### Flow fields: many movers, one goal
+
+When a crowd is after the same thing, give it a `FlowField` instead of a path each. One search outward from the goal
+works out the way from every tile, and each mover looks its own up, so the cost does not depend on how many there are.
+Movers need no `navigation` component. For goals of their own, or only a handful of movers, use `PathfindingSystem`.
+
+```ts
+import { FlowField, FlowFieldSystem } from '@daneren2005/shared-memory-physics';
+
+const toBase = FlowField.create({ tilesWide: 128, tilesHigh: 128, cellSize: 32 });
+world.addSystem(new FlowFieldSystem(world, {
+	fields: [toBase],
+	getWorker: () => new Worker(new URL('./flow-field.worker.ts', import.meta.url), { type: 'module' }),
+}));
+toBase.setGoal(400, 300); // Any time, from any thread
+```
+
+The worker file hands the update to `createSystemWorker` (or the smaller `createReadOnlySystemWorker`), as this is a
+`WorkerSystem` with no entities of its own:
+
+```ts
+import { createReadOnlySystemWorker } from '@daneren2005/shared-memory-ecs/worker';
+import { flowFieldUpdate } from '@daneren2005/shared-memory-physics';
+
+createReadOnlySystemWorker(self, flowFieldUpdate);
+```
+
+A movement system takes `toBase.data` in its init data, rebuilds the field with `new FlowField(data)`, and calls
+`follow` each step. It is `followPath` for a field, with the same `FollowStep` answers:
+
+```ts
+const step = field.follow(x, y, stepDistance, target, moverSize);
+if(step === FollowStep.Waypoint || step === FollowStep.Goal) {
+	steerToward(target);
+} else {
+	halt(); // Waiting for the first goal to be worked out, or Stuck: cut off, or beside a goal nothing can stand on
+}
+```
+
+- Fields are redone when their goal, a blocker, a gate or the terrain changes, at most once per run, and in full. Each
+  run redoes every field that needs it, so the cost grows with the map and the number of fields.
+- A goal inside a building leads movers to the open tiles on every side of it, where they get `Stuck`. `setGoalArea` takes a box
+  to reach any part of.
+- `footprint` is how many tiles across the field's biggest mover is, and `collideMask` says which gates are walls to it.
+  Movers that differ in either need a field each; pass them all to the one system.
+- `moverSize` is optional. With it, movers smaller than their tile keep their place across it beside walls, so a crowd
+  goes through a gap several abreast, a sliver clear of the walls. Without it they are all brought to the middle of the tile.
+- Pass `crowd: { required: ['transform', 'velocity'] }` to `FlowFieldSystem` to have tiles packed with those movers cost
+  more, so a crowd fills other ways round instead of queueing for the best one. `crowdSettings` (a config option and a
+  live field) sets how much more (`cost`, 0 for off) and how often it looks (`interval`, 500 ms). Each look
+  redoes every field, unless no tile's cost changed, so a scattered crowd costs next to nothing.
+- `fields` can be a function, asked again on every load, for a game whose map changes size.
+- Movers can start off the map: they walk in through the nearest edge tile with a way to the goal.
+- Movers that collide with each other also need steering around one another; see [crowds](#crowds).
+- Movers take 8-way steps (`diagonal: false` for 4-way), not the straight lines a smoothed path cuts across open ground.
+- `createFlowFieldUpdate` takes the same `gateCategories`, `init`, `queryChanged` and `preRun` as
+  `createPathfindingUpdate`, including terrain through `setNavigationTerrainSpeed`.
+
+### Crowds
+
+Physics stops a mover against its neighbour rather than sliding it round, so a packed crowd of solid movers wedges itself
+in place. `CrowdSteering` steers movers round each other, however they find their way. It is a plain class a movement
+update calls: nothing else in the library uses it, and a game that does not import it pays nothing for it.
+
+```ts
+import { CrowdSteering } from '@daneren2005/shared-memory-physics';
+
+movementUpdate.init = () => ({ crowd: new CrowdSteering() }); // One per world: it remembers where everyone was
+movementUpdate.preRun = (world, movers) => world.crowd.begin(movers, world.elapsedTime);
+
+// Then, for each mover, in place of writing its velocity:
+world.crowd.steer(entityId, transform, velocity, wantedX, wantedY);
+```
+
+- `begin` takes everyone to steer around, so include movers standing still. Each is taken to be as wide as its transform.
+- `spread` (2) is how hard movers keep their distance. `solid` (true) is whether physics stops them against each other;
+  turn it off for movers that may overlap. Both are constructor options and live fields.
+- `turnTime` (250 ms, also both) is how long a mover takes to come round to a new heading. Shorten it for movers that must
+  dodge quickly; in a tight crowd that shows as twitching from side to side.
+- Even steered, solid movers can wedge when a big crowd meets a narrow gap. For hundreds at once, leave movers out of each
+  other's collide masks and set `solid: false`: steering still keeps them apart, but the crowd squeezes through.
+- `steer` takes an optional `filter`, for a mover that should ignore some of the others.
+- The velocity is never faster than the one asked for, but it turns towards it over a few steps. Write a velocity of 0
+  directly, or ask for it, to stop at once.
+- `settle(entityId, transform, velocity, speed)` is for a mover that has stopped where it wants to be, such as one attacking.
+  It stands still unless it is on top of another, so movers with `solid: false` spread out round a target, not pile up.
+- It needs `velocity` left as it wrote it between runs, and every mover steered by the same instance.
+
+## Shared grids
+
+`SharedGrid` is one number per cell that every thread can read without a message: fog of war, power, danger. It is
+what a flow field keeps its directions in.
+
+```ts
+import { SharedGrid } from '@daneren2005/shared-memory-physics';
+
+const vision = SharedGrid.create({ width: 128, height: 128, cellSize: 32, type: Uint8Array });
+const inWorker = new SharedGrid(vision.data); // `data` can be sent in a system's init data
+
+vision.at(x, y);        // By world position; `get(cellX, cellY)` by cell. `outside` (0) off the map
+vision.publish(next);   // Copies in a whole new grid; returns whether anything changed
+if(vision.version !== drawn) {
+	drawn = vision.version;
+	redraw();
+}
+```
+
+Give each grid a single writer, and have it build the next grid in an array of its own before publishing. A reader
+racing a publish can see some cells old and some new, but never a half-written cell.
+
 ## Examples
 
 Runnable examples live in [`examples/`](./examples), rendered with [Phaser](https://phaser.io) (a dev
@@ -1054,6 +1164,12 @@ npm start          # http://127.0.0.1:8080
   open. Toggle diagonal movement and smoothing, resize the mover, and add walls or paint terrain while it walks.
 - **Pathfinding stress** - thousands of movers wandering between random goals through hundreds of obstacles, with
   obstacle churn re-pathing whoever a new wall crosses, and per-worker timings in the stats panel.
+- **Flow field stress** - 5,000 solid movers after one goal, steering around each other as a horde, switchable between a
+  flow field and an A* search each. Click to move the goal and compare how long everyone takes to be re-routed, and
+  what each worker costs. Turn **Spread** off to see the crowd lock up without the steering, or **Avoid crowds** off
+  to see everyone queue for the same way.
+- **Water** - a spring filling a basin that overflows into a pit and then a cavern, where pressure lifts it back up
+  separate shafts. Dig, build, pour, and drop crates that float and drift. The water is example code, not library API.
 
 Every page has a **physics step** slider (starting at the library's own 50ms) and an **interpolate rendering**
 toggle, so the trade the [interpolation section](#interpolation) describes can be looked at rather than

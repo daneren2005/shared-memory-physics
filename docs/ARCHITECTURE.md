@@ -72,6 +72,7 @@ main thread                              worker thread (optional)
 | `actions/snap-entity.ts` | Resets render interpolation to the entity's transform after a teleport. | `snapEntity`, `SnappableEntity` |
 | `actions/start-spawn-interpolation.ts` | Seeds a moving spawn's render segment and jumps its transform forward without a sweep. | `startSpawnInterpolation`, `SpawnableEntity`, `SpawnInterpolationOptions` |
 | `actions/set-entity-position.ts` | Sets an absolute position in raw entity blocks and refreshes the shared spatial map on the calling thread. Does not sweep; counts a snap in a passed interpolation block. | `setEntityPosition` |
+| `actions/crowd-steering.ts` | Opt-in: steers movers around each other from a game's own movement update. Nothing in the library imports it. | `CrowdSteering`, `CrowdSteeringOptions` |
 | `systems/spatial-bounds.ts` | Converts transform/body shapes to the axis-aligned bounds stored in the live spatial map. | `spatialBounds` (internal) |
 | `world.ts` | `BaseWorld` subclass that owns the live `SharedSpatialMap`, tracks entity/component lifecycle, exposes entity-level searches, and supplies map handles to worker worlds. Its optional entity generic preserves a consumer's registered wrapper union through lifecycle events and spatial results. | `PhysicalWorld`, `PhysicalWorldEntity`, `PhysicalWorldOptions` |
 | `systems/interpolation-system.ts` | Main-thread system that runs the per-frame render-position lerp; snapshots committed physics ticks per run. | `InterpolationSystem`, `InterpolationSystemConfig` |
@@ -90,6 +91,12 @@ main thread                              worker thread (optional)
 | `pathfinding/pathfinding-update.ts` | The per-entity update on either backend: searches active pending movers within an iteration budget, rechecks settled paths when blockers are added, ignores blockers a mover stands inside. Game hooks (`init`/`queryChanged`/`preRun`) are baked in; `pathfinding.gateCategories` metadata is stamped on for the system. | `createPathfindingUpdate`, `pathfindingUpdate`, `PathfindingWorld` |
 | `pathfinding/pathfinding-system.ts` | Main-thread `EntityWorkerSystem` over `navigation` + `transform` (+ optional `body`), building blocker/gate queries from the update's metadata. Its live `iterationBudget` field is sent each run as `world.iterationBudget`, overriding the update's baked budget. | `PathfindingSystem`, `PathfindingSystemConfig` |
 | `pathfinding/follow-path.ts` | Follower bookkeeping: advances waypoints, re-requests at the end of an incomplete path, writes the next target without allocating. | `followPath`, `FollowStep` |
+| `pathfinding/flow-field.ts` | The shared result: a direction code per tile (a `SharedGrid`), plus goal and request/result ids any thread can use. `follow` is `followPath` for a field: it lines movers up with a step near walls and lets them keep their place in open ground (`FLOW_OPEN_FLAG`). Movers off the map are led along its edge to a way in (`FLOW_BLOCKED_FLAG` marks tiles that are not one). | `FlowField`, `FlowFieldOptions`, `FlowFieldData` |
+| `pathfinding/flow-field-search.ts` | Dijkstra outward from the goal over a `NavGrid`, with `GridAStar`'s step costs and footprint anchors. Seeds the ring around a blocked goal and leads out of blockers. | `FlowFieldSearch` |
+| `pathfinding/flow-field-update.ts` | `WorkerSystem` run function: keeps a `NavigationState` from the blocker/gate queries and refills each field whose request id, grid or `NavGrid.version` changed, or all of them when a look at the crowd changed any tile's cost. Widens a goal inside a blocker to the whole blocker. | `createFlowFieldUpdate`, `flowFieldUpdate`, `FLOW_CROWD_QUERY` |
+| `pathfinding/flow-crowding.ts` | How packed with movers each tile is, blurred and remembered between looks, as cost multipliers for the search. | `FlowCrowding` (internal) |
+| `pathfinding/flow-field-system.ts` | Main-thread `WorkerSystem` (runs with no matching entities) over a list of same-size fields, re-read on each load if given as a function. Sends its live `crowdSettings` each run from `addDataToWorld`, which a subclass must call. | `FlowFieldSystem`, `FlowFieldSystemConfig` |
+| `grid/shared-grid.ts` | One number per cell in shared memory, with a version readers compare. | `SharedGrid`, `SharedGridData` |
 
 Tests sit in `__tests__/` next to what they cover; shared worker/world fixtures live in
 `src/__tests__/fixtures/`. `examples/` is a Phaser-rendered playground (Phaser is a dev dep only). Its shared
@@ -100,6 +107,14 @@ The two pathfinding examples (`examples/pathfinding.ts`, `pathfinding-stress.ts`
 `examples/src/systems/`: a `PathfindingSystem` subclass whose update swaps `GridAStar` instances so diagonal/smoothing
 toggle live and copies a shared `TerrainData` speed grid into its nav grids when its version changes; a
 `PathFollowSystem` worker that turns `followPath` into velocity (scaled by terrain); then the ordinary sweep physics.
+`examples/flow-field-stress.ts` runs the same scene (shared through `obstacle-field.ts`) either on those systems or on a
+`FlowFieldSystem` plus `FlowFollowSystem`, for comparison. `systems/terrain-sync.ts` feeds terrain to both.
+Its movers collide with each other, so both followers pass their velocity through the library's `CrowdSteering`.
+The water example (`examples/water.ts`) is a side-view grid, not bodies. `systems/water-grid.ts` holds a water level per
+vertical run of open cells, joins neighbouring runs like connected pipes, and steps only mid-air water cell by cell.
+`WaterSystem` runs it from `preRun` on its own worker, then floats each `dynamics` entity by writing its acceleration and
+damping. The worker is the sole writer of the shared grid; the main thread sends changes through `queueEdit`.
+
 Examples can add `drawUnder`/`drawOver` canvas layers, `pointerDrag`, `stats` rows, and `select` controls.
 
 The platformer demonstrates dynamics from both threads: persistent acceleration supplies gravity, a main-thread
@@ -115,8 +130,17 @@ velocity command supplies jumping, and its worker-safe collision callback queues
   load never reach `queryChanged`, so `init` replays them through the same add handlers.
 - **The ECS only runs an update's `init` from `world.load`.** A world filled with `loadEntity` and then `init()`ed never
   loads, which left `world.navigation` undefined. `PathfindingSystem.init` therefore calls `finishLoading` itself if
-  nothing has loaded it yet; the load consumes pending query deltas, so blockers are not rasterised twice. The init
+  nothing has loaded it yet, as does `FlowFieldSystem.init`; the load consumes pending query deltas, so blockers are not rasterised twice. The init
   result is re-assigned onto a fresh run world each run, so per-load state a hook mutates must live in an object.
+- **`NavGrid.version` must go up on every change that could alter a route.** It is the only thing that tells the flow
+  field update a field is stale, so a new `NavGrid` mutator has to bump it.
+- **Flow field directions are published before the result id**, and built in scratch first, so `pending` turning false
+  means the new directions are readable. A racing reader may still mix old and new tiles; `follow` caps its lookahead.
+- **`CrowdSteering` stays opt-in.** No system or update may import it, so games that do not use it run and bundle none of
+  it. It judges neighbours by how far they really moved, not by their velocity: a blocked mover's velocity still says it
+  is leaving, and believing that is what locks a crowd up.
+- **`FlowField.follow` keeps movers a sliver off walls** (`WALL_CLEARANCE`). One brought exactly flush can round to just
+  inside the wall's corner, where physics blocks every move past it.
 - **The search budget is work, not time, and can change per run.** `PathfindingSystem.addDataToWorld` writes its
   `iterationBudget` onto the run world; a subclass overriding it **must call `super.addDataToWorld(world)`** or the
   override never reaches the update. The check runs before each search, so one search can overshoot by up to the

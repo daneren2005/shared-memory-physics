@@ -1,16 +1,15 @@
-import { DEFAULT_COLLIDE_CATEGORY, DEFAULT_PATH_SEARCH_ITERATION_BUDGET, NavGrid, PathStatus } from '@daneren2005/shared-memory-physics';
-import type { Rect } from '@daneren2005/shared-memory-physics';
+import { DEFAULT_COLLIDE_CATEGORY, DEFAULT_PATH_SEARCH_ITERATION_BUDGET, PathStatus } from '@daneren2005/shared-memory-physics';
 import type { Control } from '../controls';
 import type { EntityStyle, Example, ExampleSystemsConfig } from '../example';
 import type { Level } from '../level';
-import { drawPath, drawTerrain, GATE_COLOR, MUD_SPEED, obstacleRect, repath, ROAD_SPEED, type Entity } from '../pathfinding-scene';
+import ObstacleField from '../obstacle-field';
+import { drawPath, drawTerrain, GATE_COLOR, obstacleStyle, repath, type Entity } from '../pathfinding-scene';
 import Random from '../random';
 import PathFollowSystem from '../systems/path-follow-system';
 import ExamplePathfindingSystem from '../systems/pathfinding-system';
 import { GATE_CATEGORY, MOVER_CATEGORY } from '../systems/pathfinding-update';
-import { createTerrain, setTerrainSpeed } from '../systems/terrain';
+import { createTerrain } from '../systems/terrain';
 import type { TerrainData } from '../systems/terrain';
-import type { Config, ExampleWorld } from '../world';
 
 const SEED = 0x9A7F;
 const STRESS_WORLD: Level = { width: 2400, height: 1600 };
@@ -18,9 +17,6 @@ const CELL = 20;
 const TILES_WIDE = STRESS_WORLD.width / CELL;
 const TILES_HIGH = STRESS_WORLD.height / CELL;
 const MOVER_SIZE = 8;
-const ROAD_SPACING_TILES = 20;
-const MUD_PONDS = 8;
-const PLACEMENT_ATTEMPTS = 60;
 // Gives up on a goal it has not reached in this long - e.g. wedged by an obstacle dropped on top of it.
 const TRIP_TIMEOUT_MS = 30_000;
 const PATHS_DRAWN = 40;
@@ -36,23 +32,13 @@ const settings = {
 	follow: { speed: 120 },
 };
 
-interface Obstacle {
-	entity: Entity
-	rect: Rect
-}
-
 interface Scene {
 	pathfinding: ExamplePathfindingSystem
 	terrain: TerrainData
-	// Every obstacle including doors, for spacing obstacles apart and picking open spots for movers.
-	occupied: NavGrid
-	obstacles: Array<Obstacle>
-	gates: Set<Entity>
+	field: ObstacleField
 	movers: Array<Entity>
 	tripStarted: Float64Array
-	random: Random
 	time: number
-	churnTime: number
 	arrivals: number
 	unreachable: number
 	timeouts: number
@@ -93,14 +79,10 @@ export const pathfindingStress: Example = {
 		scene = {
 			pathfinding,
 			terrain,
-			occupied: new NavGrid(TILES_WIDE, TILES_HIGH, CELL),
-			obstacles: [],
-			gates: new Set(),
+			field: new ObstacleField(new Random(SEED), terrain),
 			movers: [],
 			tripStarted: new Float64Array(settings.movers),
-			random: new Random(SEED),
 			time: 0,
-			churnTime: 0,
 			arrivals: 0,
 			unreachable: 0,
 			timeouts: 0,
@@ -221,28 +203,10 @@ export const pathfindingStress: Example = {
 			return;
 		}
 		const { world } = runtime;
-		const { random, terrain } = current;
-
-		for(let tile = ROAD_SPACING_TILES; tile < TILES_HIGH; tile += ROAD_SPACING_TILES) {
-			paintRect(terrain, 0, tile - 1, TILES_WIDE - 1, tile, ROAD_SPEED);
-		}
-		for(let tile = ROAD_SPACING_TILES; tile < TILES_WIDE; tile += ROAD_SPACING_TILES) {
-			paintRect(terrain, tile - 1, 0, tile, TILES_HIGH - 1, ROAD_SPEED);
-		}
-		for(let i = 0; i < MUD_PONDS; i++) {
-			const width = Math.floor(random.between(6, 16));
-			const height = Math.floor(random.between(5, 12));
-			const x = Math.floor(random.between(0, TILES_WIDE - width));
-			const y = Math.floor(random.between(0, TILES_HIGH - height));
-			paintRect(terrain, x, y, x + width - 1, y + height - 1, MUD_SPEED);
-		}
-
-		for(let i = 0; i < settings.obstacles; i++) {
-			placeObstacle(world, current);
-		}
+		current.field.fill(world, settings.obstacles);
 
 		for(let i = 0; i < settings.movers; i++) {
-			const spot = openSpot(current);
+			const spot = current.field.openSpot();
 			const opener = i % 2 === 0;
 			const mover = world.loadEntity({
 				x: spot.x,
@@ -290,20 +254,13 @@ export const pathfindingStress: Example = {
 		}
 		current.pending = pending;
 
-		if(settings.churn > 0) {
-			current.churnTime += elapsedTime;
-			const interval = 1000 / settings.churn;
-			while(current.churnTime >= interval) {
-				current.churnTime -= interval;
-				churnObstacle(runtime.world, current);
-			}
-		}
+		current.field.churn(runtime.world, elapsedTime, settings.churn);
 	},
 
 	entityStyle(_runtime, entity): EntityStyle | undefined {
 		const body = entity.components.body;
 		if(!entity.components.velocity) {
-			return scene?.gates.has(entity) ? gateStyle : undefined;
+			return scene?.field.gates.has(entity) ? gateStyle : obstacleStyle;
 		}
 		if(entity.components.navigation?.pending) {
 			return waitingStyle;
@@ -337,7 +294,7 @@ export const pathfindingStress: Example = {
 		current.statsArrivals = current.arrivals;
 		return {
 			movers: current.movers.length.toLocaleString(),
-			obstacles: current.obstacles.length.toLocaleString(),
+			obstacles: current.field.obstacles.length.toLocaleString(),
 			'paths pending': current.pending.toLocaleString(),
 			'arrivals / s': Math.round(rate).toLocaleString(),
 			'unreachable goals': current.unreachable.toLocaleString(),
@@ -346,78 +303,8 @@ export const pathfindingStress: Example = {
 	},
 };
 
-function paintRect(terrain: TerrainData, fromX: number, fromY: number, toX: number, toY: number, speed: number): void {
-	for(let y = fromY; y <= toY; y++) {
-		for(let x = fromX; x <= toX; x++) {
-			setTerrainSpeed(terrain, x, y, speed);
-		}
-	}
-}
-
-// Wall segments, boxes, pillars and doors, kept a tile apart so there is always a corridor between them.
-function placeObstacle(world: ExampleWorld, current: Scene): void {
-	const { random } = current;
-	for(let attempt = 0; attempt < PLACEMENT_ATTEMPTS; attempt++) {
-		const kind = random.next();
-		let config: Config;
-		let gate = false;
-		if(kind < 0.45) {
-			const length = Math.floor(random.between(4, 16)) * CELL;
-			config = random.next() < 0.5 ? { width: length, height: CELL } : { width: CELL, height: length };
-		} else if(kind < 0.7) {
-			config = { width: Math.floor(random.between(2, 6)) * CELL, height: Math.floor(random.between(2, 6)) * CELL };
-		} else if(kind < 0.9) {
-			config = { radius: Math.floor(random.between(1, 3)) * CELL - 2 };
-		} else {
-			gate = true;
-			config = random.next() < 0.5 ? { width: 3 * CELL, height: CELL } : { width: CELL, height: 3 * CELL };
-		}
-
-		const width = config.radius !== undefined ? config.radius * 2 : config.width ?? CELL;
-		const height = config.radius !== undefined ? config.radius * 2 : config.height ?? CELL;
-		const x = Math.floor(random.between(0, TILES_WIDE)) * CELL + width / 2;
-		const y = Math.floor(random.between(0, TILES_HIGH)) * CELL + height / 2;
-		const area = current.occupied.tilesIn({ minX: x - width / 2 - CELL, minY: y - height / 2 - CELL, maxX: x + width / 2 + CELL, maxY: y + height / 2 + CELL });
-		if(!current.occupied.isAreaClear(area.fromX, area.fromY, area.toX - area.fromX + 1, area.toY - area.fromY + 1)) {
-			continue;
-		}
-
-		const entity = world.loadEntity(gate ? { ...config, x, y, collideCategory: GATE_CATEGORY } : { ...config, x, y, blocksPath: true });
-		const rect = obstacleRect(entity);
-		current.occupied.addBlocker(rect);
-		current.obstacles.push({ entity, rect });
-		if(gate) {
-			current.gates.add(entity);
-		}
-		return;
-	}
-}
-
-function churnObstacle(world: ExampleWorld, current: Scene): void {
-	if(current.obstacles.length > 0) {
-		const index = Math.floor(current.random.next() * current.obstacles.length);
-		const [removed] = current.obstacles.splice(index, 1);
-		current.occupied.removeBlocker(removed.rect);
-		current.gates.delete(removed.entity);
-		world.removeEntity(removed.entity);
-	}
-	placeObstacle(world, current);
-}
-
-function openSpot(current: Scene): { x: number, y: number } {
-	const { random, occupied } = current;
-	for(let attempt = 0; attempt < PLACEMENT_ATTEMPTS; attempt++) {
-		const tileX = Math.floor(random.next() * TILES_WIDE);
-		const tileY = Math.floor(random.next() * TILES_HIGH);
-		if(!occupied.isBlocked(tileX, tileY)) {
-			return { x: occupied.tileCenter(tileX), y: occupied.tileCenter(tileY) };
-		}
-	}
-	return { x: random.between(0, STRESS_WORLD.width), y: random.between(0, STRESS_WORLD.height) };
-}
-
 function newGoal(current: Scene, index: number): void {
-	const goal = openSpot(current);
+	const goal = current.field.openSpot();
 	current.movers[index].components.navigation?.navigateTo(goal.x, goal.y);
 	current.tripStarted[index] = current.time;
 }

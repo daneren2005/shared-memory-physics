@@ -212,3 +212,20 @@ function blockedTiles(grid: NavGrid): Array<string> {
 	}
 	return tiles;
 }
+
+describe('NavGrid version', () => {
+	it('goes up for blockers and terrain that changes, and not for terrain set to what it was', () => {
+		const grid = new NavGrid(4, 4, 10);
+		const rect = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
+		const seen = [grid.version];
+		grid.addBlocker(rect);
+		seen.push(grid.version);
+		grid.removeBlocker(rect);
+		seen.push(grid.version);
+		grid.setTerrainSpeed(1, 1, 0.3);
+		seen.push(grid.version);
+		expect(new Set(seen).size).toBe(4);
+		grid.setTerrainSpeed(1, 1, 0.3);
+		expect(grid.version).toBe(seen[3]);
+	});
+});
