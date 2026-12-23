@@ -1,4 +1,4 @@
-import SharedGrid from '../shared-grid';
+import SharedGrid, { sharedBuffer } from '../shared-grid';
 
 const create = () => SharedGrid.create<Uint8Array>({ width: 4, height: 3, cellSize: 10, type: Uint8Array });
 
@@ -56,5 +56,19 @@ describe('SharedGrid', () => {
 		expect(() => SharedGrid.create({ width: 0, height: 3, cellSize: 10, type: Uint8Array })).toThrow('whole number');
 		expect(() => SharedGrid.create({ width: 2, height: 3, cellSize: 0, type: Uint8Array })).toThrow('cell size');
 		expect(() => create().publish(new Uint8Array(3))).toThrow('12 cells');
+	});
+});
+
+describe('sharedBuffer', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('is shared where it can be, and a plain buffer where it cannot', () => {
+		expect(sharedBuffer(8)).toBeInstanceOf(SharedArrayBuffer);
+		vi.stubGlobal('SharedArrayBuffer', undefined);
+		const buffer = sharedBuffer(8);
+		expect(buffer).toBeInstanceOf(ArrayBuffer);
+		expect(buffer.byteLength).toBe(8);
 	});
 });

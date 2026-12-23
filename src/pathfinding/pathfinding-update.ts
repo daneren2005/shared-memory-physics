@@ -8,7 +8,8 @@ import type {
 	EntityUpdatePreRunFunction,
 	EntityWorkerSystemWorld,
 } from '@daneren2005/shared-memory-ecs';
-import { BODY_MASK_INDEX } from '../components/body-component-constants';
+import { bodyShape } from '../components/body-component';
+import { BODY_MASK_INDEX, SHAPE_RECTANGLE } from '../components/body-component-constants';
 import {
 	NAVIGATION_ACTIVE_INDEX,
 	NAVIGATION_GOAL_X_INDEX,
@@ -21,11 +22,13 @@ import {
 } from '../components/navigation-component-constants';
 import { waypointX, waypointY, writePath } from '../components/navigation-component';
 import {
+	TRANSFORM_ANGLE_INDEX,
 	TRANSFORM_HEIGHT_INDEX,
 	TRANSFORM_WIDTH_INDEX,
 	TRANSFORM_X_INDEX,
 	TRANSFORM_Y_INDEX,
 } from '../components/transform-component-constants';
+import { shapeHalfHeight, shapeHalfWidth, shapesOverlap } from '../math/shapes';
 import GridAStar from './grid-a-star';
 import { sweepCost } from './line-of-sight';
 import type NavGrid from './nav-grid';
@@ -139,7 +142,7 @@ export function createPathfindingUpdate<
 		};
 		// Physics lets a mover walk out of a body it is already inside (a bed finished around a sleeper), so that body
 		// mustn't count here. Left in, the search would relocate the start to open ground, maybe through a wall.
-		const embedded = embeddedRects(world.navigation, grid, mask, request);
+		const embedded = embeddedRects(world.navigation, grid, mask, transform, body);
 		embedded.forEach(rect => grid.removeBlocker(rect));
 		const result = search.findPath(grid, request);
 		embedded.forEach(rect => grid.addBlocker(rect));
@@ -181,24 +184,30 @@ export function createPathfindingUpdate<
 // Pure so consumers of the single-file bundle that never run pathfinding drop the search, grid, and update code.
 export const pathfindingUpdate = /* @__PURE__ */ createPathfindingUpdate();
 
-function embeddedRects(state: NavigationState, grid: NavGrid, mask: number, request: PathRequest): Array<Rect> {
-	const halfWidth = request.agentWidth / 2;
-	const halfHeight = request.agentHeight / 2;
-	const footprint = {
-		minX: request.startX - halfWidth, minY: request.startY - halfHeight, maxX: request.startX + halfWidth, maxY: request.startY + halfHeight,
-	};
-	const tiles = grid.tilesIn(footprint);
+// Tested on the mover's own shape, as physics does: a round mover's box laps over a wall whose corner it stands beside.
+function embeddedRects(state: NavigationState, grid: NavGrid, mask: number, transform: Float32Array, body: Uint32Array | undefined): Array<Rect> {
+	const shape = body ? bodyShape(body) : SHAPE_RECTANGLE;
+	const x = transform[TRANSFORM_X_INDEX];
+	const y = transform[TRANSFORM_Y_INDEX];
+	const width = transform[TRANSFORM_WIDTH_INDEX];
+	const height = transform[TRANSFORM_HEIGHT_INDEX];
+	const angle = transform[TRANSFORM_ANGLE_INDEX];
+	const halfWidth = shapeHalfWidth(shape, width, height, angle);
+	const halfHeight = shapeHalfHeight(shape, width, height, angle);
+	const tiles = grid.tilesIn({ minX: x - halfWidth, minY: y - halfHeight, maxX: x + halfWidth, maxY: y + halfHeight });
 	let clear = true;
-	for(let y = tiles.fromY; y <= tiles.toY && clear; y++) {
-		for(let x = tiles.fromX; x <= tiles.toX && clear; x++) {
-			clear = grid.blockerCount(x, y) === 0;
+	for(let tileY = tiles.fromY; tileY <= tiles.toY && clear; tileY++) {
+		for(let tileX = tiles.fromX; tileX <= tiles.toX && clear; tileX++) {
+			clear = grid.blockerCount(tileX, tileY) === 0;
 		}
 	}
 	if(clear) {
 		return [];
 	}
-	return blockingRects(state, mask)
-		.filter(rect => rect.minX < footprint.maxX && rect.maxX > footprint.minX && rect.minY < footprint.maxY && rect.maxY > footprint.minY);
+	return blockingRects(state, mask).filter(({ minX, minY, maxX, maxY }) => shapesOverlap(
+		shape, x, y, width, height, angle,
+		SHAPE_RECTANGLE, (minX + maxX) / 2, (minY + maxY) / 2, maxX - minX, maxY - minY, 0,
+	));
 }
 
 // Whether the rest of a settled path is still walkable, from where the mover stands.

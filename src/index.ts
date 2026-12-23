@@ -204,7 +204,7 @@ export type { PhysicsSystemConfig, VelocityAssignment } from './systems/physics-
 export { default as CrowdSteering } from './actions/crowd-steering';
 export type { CrowdSteeringOptions } from './actions/crowd-steering';
 
-export { default as SharedGrid } from './grid/shared-grid';
+export { default as SharedGrid, sharedBuffer } from './grid/shared-grid';
 export type { GridArray, GridArrayConstructor, SharedGridData, SharedGridOptions } from './grid/shared-grid';
 
 export { default as NavGrid } from './pathfinding/nav-grid';

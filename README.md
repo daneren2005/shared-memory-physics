@@ -993,7 +993,8 @@ At the end of an incomplete path it asks for the rest itself and reports `Waitin
 - Blockers are assumed never to move. Each is rasterised into the grid when it joins the `pathBlockers` query and
   cleared when it leaves, and a new one re-paths only movers whose remaining path it crosses.
 - A mover standing inside a blocker (a bed built around a sleeper) searches as if that blocker were not there, so it
-  walks out rather than being relocated past a wall.
+  walks out rather than being relocated past a wall. That goes by its body's shape, so a round mover whose box only laps
+  over the corner of a wall still goes around it.
 - Paths are smoothed (string pulled) where the straight line is clear and no slower. A mover is placed by its
   footprint, so one bigger than a tile only fits gaps its whole box fits.
 - Shortcuts are timed at `blendedSpeed` of the mover's box: each tile's time cost weighted by how much of the box it
@@ -1141,6 +1142,9 @@ if(vision.version !== drawn) {
 
 Give each grid a single writer, and have it build the next grid in an array of its own before publishing. A reader
 racing a publish can see some cells old and some new, but never a half-written cell.
+
+`sharedBuffer(byteLength)` allocates memory the same way, for flags and counters kept beside a grid: a `SharedArrayBuffer`,
+or a plain `ArrayBuffer` where that is unavailable and every system runs in-process anyway.
 
 ## Examples
 

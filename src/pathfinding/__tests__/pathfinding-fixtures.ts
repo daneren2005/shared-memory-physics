@@ -34,9 +34,9 @@ export function transformBlock(x: number, y: number, width = 32, height = 32): F
 	return transform;
 }
 
-export function bodyBlock({ category = 0, mask = 0 }: { category?: number, mask?: number } = {}): Uint32Array {
+export function bodyBlock({ category = 0, mask = 0, shape = SHAPE_RECTANGLE }: { category?: number, mask?: number, shape?: number } = {}): Uint32Array {
 	const body = new Uint32Array(BODY_SIZE);
-	body[BODY_FLAGS_INDEX] = SHAPE_RECTANGLE;
+	body[BODY_FLAGS_INDEX] = shape;
 	body[BODY_CATEGORY_INDEX] = category;
 	body[BODY_MASK_INDEX] = mask;
 	return body;

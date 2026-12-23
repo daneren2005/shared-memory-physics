@@ -1,4 +1,5 @@
 import { testRandom } from '../../__tests__/fixtures/random';
+import { SHAPE_CIRCLE } from '../../components/body-component-constants';
 import {
 	NAVIGATION_OUTCOME_INDEX,
 	NAVIGATION_REQUEST_INDEX,
@@ -7,6 +8,7 @@ import {
 } from '../../components/navigation-component-constants';
 import { isPathPending, navigateTo, requestPath, stopNavigating, waypoint, writePath } from '../../components/navigation-component';
 import GridAStar from '../grid-a-star';
+import { sweepCost } from '../line-of-sight';
 import type NavGrid from '../nav-grid';
 import { createNavigationState, navigationGridFor } from '../navigation-state';
 import { PATH_BLOCKERS_QUERY, PATH_GATES_QUERY } from '../path-blockers';
@@ -292,6 +294,40 @@ describe('pathfinding update', () => {
 			expect(navigation[NAVIGATION_OUTCOME_INDEX]).toBe(PathStatus.Found);
 			expect(Array.from({ length: navigation[NAVIGATION_WAYPOINT_COUNT_INDEX] }, (_, i) => waypoint(navigation, i).y > 3 * CELL)).not.toContain(false);
 			expect(world.navigation.grid.isBlocked(4, 3)).toBe(true);
+		});
+
+		it('sends a round mover at the corner of a wall around it, though its box laps over the wall', () => {
+			// The wall covers tiles 4-5 of row 4; the mover stands off its bottom-left corner, touching nothing.
+			const world = createWorld(10, 10);
+			pathfindingUpdate.queryChanged?.(world, PATH_BLOCKERS_QUERY, { added: [onTile(1, 4, 4), onTile(2, 5, 4)], removed: [] }, stubCallbacks());
+			const navigation = navigationBlock();
+			navigateTo(navigation, 7.5 * CELL, 2.5 * CELL);
+			const start = { x: 4 * CELL - 7, y: 5 * CELL + 7 };
+			const blocks = { navigation, transform: transformBlock(start.x, start.y, 19, 19), body: bodyBlock({ shape: SHAPE_CIRCLE }) };
+
+			pathfindingUpdate(world, 1, blocks, {}, stubCallbacks());
+
+			expect(navigation[NAVIGATION_OUTCOME_INDEX]).toBe(PathStatus.Found);
+			const points = [start, ...Array.from({ length: navigation[NAVIGATION_WAYPOINT_COUNT_INDEX] }, (_, i) => waypoint(navigation, i)), { x: 7.5 * CELL, y: 2.5 * CELL }];
+			// Its centre line stays off the wall the whole way.
+			for(let i = 1; i < points.length; i++) {
+				expect(sweepCost(world.navigation.grid, points[i - 1].x, points[i - 1].y, points[i].x, points[i].y, 0, 0)).toBeLessThan(Infinity);
+			}
+		});
+
+		it('still walks a round mover out of a blocker it really is inside', () => {
+			const world = createWorld(10, 10);
+			pathfindingUpdate.queryChanged?.(world, PATH_BLOCKERS_QUERY, { added: [onTile(1, 4, 4)], removed: [] }, stubCallbacks());
+			const navigation = navigationBlock();
+			navigateTo(navigation, 7.5 * CELL, 4.5 * CELL);
+			const blocks = { navigation, transform: transformBlock(4.2 * CELL, 4.5 * CELL, 19, 19), body: bodyBlock({ shape: SHAPE_CIRCLE }) };
+
+			pathfindingUpdate(world, 1, blocks, {}, stubCallbacks());
+
+			expect(navigation[NAVIGATION_OUTCOME_INDEX]).toBe(PathStatus.Found);
+			// Straight out through the blocker.
+			expect(navigation[NAVIGATION_WAYPOINT_COUNT_INDEX]).toBe(0);
+			expect(world.navigation.grid.isBlocked(4, 4)).toBe(true);
 		});
 	});
 
