@@ -494,6 +494,18 @@ describe('GridAStar', () => {
 				'.........====',
 			];
 
+			it.each([true, false])('detours to a road only once open ground is slow enough (smooth: %s)', smooth => {
+				const grid = roadGrid(['............', '............', '============'], 1.2);
+				const search = new GridAStar({ diagonal: true, smooth });
+				const usesRoad = () => search.findPath(grid, request(center(0, 0), center(11, 0))).points.some(point => tileOf(point).y === 2);
+
+				expect(usesRoad()).toBe(false);
+				grid.setOpenGroundSpeed(0.6);
+				expect(usesRoad()).toBe(true);
+				grid.setOpenGroundSpeed(1);
+				expect(usesRoad()).toBe(false);
+			});
+
 			it.each([1.15, 1.45, 2])('walks a 45 degree staircase road at speed %d in one straight line at full road speed', speed => {
 				const grid = roadGrid(staircase, speed);
 				const from = center(0, 0);

@@ -14,6 +14,8 @@ export interface TileRange {
 }
 
 const NO_REGION = 0;
+const OPEN_GROUND = 0;
+const DEFAULT_OPEN_GROUND_SPEED = 1;
 
 // Walkability and terrain cost per square tile, with (0, 0) the map's top-left corner. Blockers are counted rather
 // than flagged so overlapping blockers can be removed in any order.
@@ -22,9 +24,12 @@ export default class NavGrid {
 	readonly tilesHigh: number;
 	readonly cellSize: number;
 	private blockers: Uint16Array;
+	// OPEN_GROUND for tiles with no speed of their own, which go at openSpeed.
 	private speeds: Float32Array;
-	// Only ever raised, so the search heuristic stays admissible after a fast road is repaved as mud.
-	private fastestSpeed = 1;
+	private openSpeed = DEFAULT_OPEN_GROUND_SPEED;
+	// Fastest speed set on any tile. Only ever raised, so the search heuristic stays admissible after a fast road is
+	// repaved as mud.
+	private fastestSpeed = 0;
 	// 4-connected open areas, rebuilt lazily after blockers change. A diagonal step needs both orthogonal tiles open,
 	// so it never joins two regions.
 	private regions: Int32Array;
@@ -42,7 +47,7 @@ export default class NavGrid {
 		this.tilesHigh = tilesHigh;
 		this.cellSize = cellSize;
 		this.blockers = new Uint16Array(tilesWide * tilesHigh);
-		this.speeds = new Float32Array(tilesWide * tilesHigh).fill(1);
+		this.speeds = new Float32Array(tilesWide * tilesHigh);
 		this.regions = new Int32Array(tilesWide * tilesHigh);
 	}
 
@@ -50,6 +55,7 @@ export default class NavGrid {
 		const copy = new NavGrid(this.tilesWide, this.tilesHigh, this.cellSize);
 		copy.blockers.set(this.blockers);
 		copy.speeds.set(this.speeds);
+		copy.openSpeed = this.openSpeed;
 		copy.fastestSpeed = this.fastestSpeed;
 		return copy;
 	}
@@ -64,7 +70,7 @@ export default class NavGrid {
 	}
 
 	get maxSpeed(): number {
-		return this.fastestSpeed;
+		return Math.max(this.fastestSpeed, this.openSpeed);
 	}
 
 	inBounds(tileX: number, tileY: number): boolean {
@@ -148,30 +154,43 @@ export default class NavGrid {
 		this.changes++;
 	}
 
-	// A multiplier on walking speed: 1.5 for a road, 0.5 for mud.
-	setTerrainSpeed(tileX: number, tileY: number, speed: number): void {
-		if(!(speed > 0) || !Number.isFinite(speed)) {
-			throw new Error(`Terrain speed must be a positive finite number, got ${speed}`);
+	// A multiplier on walking speed: 1.5 for a road, 0.5 for mud. Undefined puts the tile back to open ground.
+	setTerrainSpeed(tileX: number, tileY: number, speed: number | undefined): void {
+		if(speed !== undefined) {
+			assertSpeed(speed);
 		}
 		if(!this.inBounds(tileX, tileY)) {
 			return;
 		}
 		const i = this.index(tileX, tileY);
 		const previous = this.speeds[i];
-		this.speeds[i] = speed;
+		this.speeds[i] = speed ?? OPEN_GROUND;
 		if(this.speeds[i] !== previous) {
 			this.changes++;
 		}
-		this.fastestSpeed = Math.max(this.fastestSpeed, speed);
+		this.fastestSpeed = Math.max(this.fastestSpeed, this.speeds[i]);
+	}
+
+	get openGroundSpeed(): number {
+		return this.openSpeed;
+	}
+
+	// The speed of every tile not given one of its own, so weather can slow a whole map without a write per tile.
+	setOpenGroundSpeed(speed: number): void {
+		assertSpeed(speed);
+		if(speed !== this.openSpeed) {
+			this.openSpeed = speed;
+			this.changes++;
+		}
 	}
 
 	terrainSpeed(tileX: number, tileY: number): number {
-		return this.inBounds(tileX, tileY) ? this.speeds[this.index(tileX, tileY)] : 1;
+		return this.inBounds(tileX, tileY) ? this.speeds[this.index(tileX, tileY)] || this.openSpeed : this.openSpeed;
 	}
 
 	// Time-weighted cost of crossing a tile edge to edge.
 	cost(tileX: number, tileY: number): number {
-		return this.cellSize / this.speeds[this.index(tileX, tileY)];
+		return this.cellSize / (this.speeds[this.index(tileX, tileY)] || this.openSpeed);
 	}
 
 	// 0 for a blocked or off-map tile.
@@ -223,5 +242,11 @@ export default class NavGrid {
 		this.regions[i] = region;
 		queue[tail] = i;
 		return tail + 1;
+	}
+}
+
+function assertSpeed(speed: number): void {
+	if(!(speed > 0) || !Number.isFinite(speed)) {
+		throw new Error(`Terrain speed must be a positive finite number, got ${speed}`);
 	}
 }

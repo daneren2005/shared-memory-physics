@@ -1001,6 +1001,10 @@ At the end of an incomplete path it asks for the rest itself and reports `Waitin
   covers, or a speed outright once `FULL_SPEED_COVERAGE` (75%) of the box is on tiles that fast. Movers should be
   moved by the same rule (`GridAStar`'s `fullSpeedCoverage` sets the threshold), or smoothing's choices will not be
   the quickest.
+- Tiles with no terrain speed of their own are open ground, at 1 until `setNavigationOpenGroundSpeed` changes it: one
+  number to slow the whole map for snow or rain, leaving roads as they are. It costs nothing per tile, but flow fields
+  are redone when it changes. A tile that must keep normal speed whatever the weather (under a roof, say) needs an
+  explicit 1, and setting a tile's speed to `undefined` puts it back to open ground. Paths already found keep their route.
 
 ### Configuring it
 
@@ -1015,6 +1019,8 @@ export const pathfindingUpdate = createPathfindingUpdate<Components, Pathfinding
 	init(navigation, data, queries) {
 		// Feed terrain in: 1.5 for a road, 0.5 for mud.
 		setNavigationTerrainSpeed(navigation, 3, 4, 1.5);
+		// Every tile without a speed of its own, e.g. under snow. Can be changed later from `preRun`.
+		setNavigationOpenGroundSpeed(navigation, 0.7);
 	},
 	queryChanged(world, queryName, delta) { /* the game's extra queries */ },
 	preRun(world) { /* per-run upkeep */ },
@@ -1089,7 +1095,8 @@ if(step === FollowStep.Waypoint || step === FollowStep.Goal) {
 - Movers that collide with each other also need steering around one another; see [crowds](#crowds).
 - Movers take 8-way steps (`diagonal: false` for 4-way), not the straight lines a smoothed path cuts across open ground.
 - `createFlowFieldUpdate` takes the same `gateCategories`, `init`, `queryChanged` and `preRun` as
-  `createPathfindingUpdate`, including terrain through `setNavigationTerrainSpeed`.
+  `createPathfindingUpdate`, including terrain through `setNavigationTerrainSpeed` and
+  `setNavigationOpenGroundSpeed`.
 
 ### Crowds
 

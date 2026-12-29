@@ -234,6 +234,7 @@ export {
 	blockingRects,
 	createNavigationState,
 	navigationGridFor,
+	setNavigationOpenGroundSpeed,
 	setNavigationTerrainSpeed,
 } from './pathfinding/navigation-state';
 export type { NavigationState } from './pathfinding/navigation-state';

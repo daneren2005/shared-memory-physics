@@ -157,6 +157,37 @@ describe('NavGrid', () => {
 
 			expect(grid.maxSpeed).toBe(2);
 		});
+
+		it('gives the open ground speed to every tile without one of its own, even one set to 1', () => {
+			const grid = new NavGrid(4, 1, CELL);
+			grid.setTerrainSpeed(1, 0, 1);
+			grid.setTerrainSpeed(2, 0, 1.5);
+			grid.setOpenGroundSpeed(0.5);
+
+			expect([0, 1, 2, 3].map(x => grid.terrainSpeed(x, 0))).toEqual([0.5, 1, 1.5, 0.5]);
+			expect([0, 1, 2, 3].map(x => grid.cost(x, 0))).toEqual([CELL * 2, CELL, CELL / 1.5, CELL * 2]);
+			expect(grid.clone().terrainSpeed(0, 0)).toBe(0.5);
+
+			grid.setTerrainSpeed(2, 0, undefined);
+			expect(grid.terrainSpeed(2, 0)).toBe(0.5);
+		});
+
+		it('follows the open ground speed up and down in maxSpeed until a tile is faster', () => {
+			const grid = new NavGrid(2, 2, CELL);
+			grid.setOpenGroundSpeed(0.5);
+			expect(grid.maxSpeed).toBe(0.5);
+			grid.setOpenGroundSpeed(1.25);
+			expect(grid.maxSpeed).toBe(1.25);
+			grid.setTerrainSpeed(0, 0, 2);
+			expect(grid.maxSpeed).toBe(2);
+		});
+
+		it('rejects an open ground speed that is not a positive finite number', () => {
+			const grid = new NavGrid(2, 2, CELL);
+			for(const speed of [0, -1, Infinity, Number.NaN]) {
+				expect(() => grid.setOpenGroundSpeed(speed)).toThrow('positive finite');
+			}
+		});
 	});
 
 	describe('regions', () => {
@@ -227,5 +258,10 @@ describe('NavGrid version', () => {
 		expect(new Set(seen).size).toBe(4);
 		grid.setTerrainSpeed(1, 1, 0.3);
 		expect(grid.version).toBe(seen[3]);
+		grid.setOpenGroundSpeed(0.7);
+		expect(grid.version).toBeGreaterThan(seen[3]);
+		const { version } = grid;
+		grid.setOpenGroundSpeed(0.7);
+		expect(grid.version).toBe(version);
 	});
 });

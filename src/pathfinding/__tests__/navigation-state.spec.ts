@@ -7,6 +7,7 @@ import {
 	blockingRects,
 	createNavigationState,
 	navigationGridFor,
+	setNavigationOpenGroundSpeed,
 	setNavigationTerrainSpeed,
 } from '../navigation-state';
 import { applyRectChanges, blockerRect, pathBlockerQueries, PATH_BLOCKERS_QUERY, PATH_GATES_QUERY } from '../path-blockers';
@@ -99,9 +100,11 @@ describe('navigation state', () => {
 		applyPathBlockerChanges(state, { added: [onTile(1, 0, 0)], removed: [] });
 		applyPathGateChanges(state, { added: [onTile(2, 1, 0, DOOR)], removed: [] });
 		setNavigationTerrainSpeed(state, 4, 4, 2);
+		setNavigationOpenGroundSpeed(state, 0.5);
 
 		expect([doors.isBlocked(0, 0), doors.isBlocked(1, 0), doors.terrainSpeed(4, 4)]).toEqual([true, true, 2]);
 		expect(state.grid.terrainSpeed(4, 4)).toBe(2);
+		expect([state.grid, doors].map(grid => grid.terrainSpeed(5, 5))).toEqual([0.5, 0.5]);
 
 		applyPathGateChanges(state, { added: [], removed: [2] });
 		expect(doors.isBlocked(1, 0)).toBe(false);

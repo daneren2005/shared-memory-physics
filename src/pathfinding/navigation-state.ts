@@ -61,11 +61,20 @@ export function blockingRects(state: NavigationState, collideMask: number): Arra
 	return rects;
 }
 
-// A multiplier on walking speed (1.5 for a road, 0.5 for mud), applied to every grid.
-export function setNavigationTerrainSpeed(state: NavigationState, tileX: number, tileY: number, speed: number): void {
+// A multiplier on walking speed (1.5 for a road, 0.5 for mud), applied to every grid. Undefined puts the tile back to
+// open ground.
+export function setNavigationTerrainSpeed(state: NavigationState, tileX: number, tileY: number, speed: number | undefined): void {
 	state.grid.setTerrainSpeed(tileX, tileY, speed);
 	for(const grid of state.gatedGrids.values()) {
 		grid.setTerrainSpeed(tileX, tileY, speed);
+	}
+}
+
+// The speed of every tile not given one of its own, applied to every grid.
+export function setNavigationOpenGroundSpeed(state: NavigationState, speed: number): void {
+	state.grid.setOpenGroundSpeed(speed);
+	for(const grid of state.gatedGrids.values()) {
+		grid.setOpenGroundSpeed(speed);
 	}
 }
 
