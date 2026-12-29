@@ -23,8 +23,6 @@ export interface GridAStarOptions {
 const DEFAULT_MAX_ITERATIONS = 50_000;
 const DEFAULT_CLEARANCE = 0;
 const DEFAULT_RELOCATE_RADIUS = 16;
-const ORTHOGONAL = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
-const DIAGONAL = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
 
 interface Anchor {
 	x: number
@@ -44,9 +42,22 @@ export default class GridAStar implements PathSearch {
 	private readonly heap = new MinHeap(256);
 	private cost = new Float64Array(0);
 	private parent = new Int32Array(0);
-	private seen = new Uint32Array(0);
-	private closed = new Uint32Array(0);
+	// The stamp of the last search to reach a tile, or that plus one once it is closed. Stamps go up in twos.
+	private visited = new Uint32Array(0);
+	private areaCosts = new Float64Array(0);
+	private areaSeen = new Uint32Array(0);
 	private stamp = 0;
+	// What estimate() needs to know of the search under way.
+	private goalX = 0;
+	private goalY = 0;
+	private openTile = 0;
+	private fastTile = 0;
+	private hasFast = false;
+	private fastFromX = 0;
+	private fastFromY = 0;
+	private fastToX = 0;
+	private fastToY = 0;
+	private fastToGoal = 0;
 
 	constructor(options: GridAStarOptions = {}) {
 		this.diagonal = options.diagonal ?? false;
@@ -85,7 +96,7 @@ export default class GridAStar implements PathSearch {
 
 		const search = this.search(grid, start, goal, tilesWide, tilesHigh);
 		const polyline: Array<Point> = [{ x: request.startX, y: request.startY }];
-		for(const index of search.tiles) {
+		for(const index of this.trace(search.last)) {
 			polyline.push(centerOf({ x: index % grid.tilesWide, y: Math.floor(index / grid.tilesWide) }));
 		}
 
@@ -140,130 +151,187 @@ export default class GridAStar implements PathSearch {
 		return undefined;
 	}
 
-	private search(grid: NavGrid, start: Anchor, goal: Anchor, tilesWide: number, tilesHigh: number): { status: PathStatusValue, tiles: Array<number>, iterations: number } {
+	private search(grid: NavGrid, start: Anchor, goal: Anchor, tilesWide: number, tilesHigh: number): { status: PathStatusValue, last: number, iterations: number } {
 		this.prepare(grid.tileCount);
-		const stamp = this.stamp;
-		const { cost, parent, seen, closed, heap } = this;
+		const { cost, parent, visited, heap, stamp, diagonal } = this;
 		const width = grid.tilesWide;
+		const lastX = width - tilesWide;
+		const lastY = grid.tilesHigh - tilesHigh;
 		const startIndex = grid.index(start.x, start.y);
 		const goalIndex = grid.index(goal.x, goal.y);
-		// The cheapest a tile can ever be crossed, so the estimate never overshoots once roads exist.
-		const cheapestTile = grid.cellSize / grid.maxSpeed;
-		const estimate = (x: number, y: number) => {
-			const dx = Math.abs(x - goal.x);
-			const dy = Math.abs(y - goal.y);
-			const tiles = this.diagonal ? Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy) : dx + dy;
-			return tiles * cheapestTile;
-		};
+		const steps = grid.stepCosts();
+		// A bigger footprint works out its costs as it goes, into scratch the size of the map.
+		const single = tilesWide === 1 && tilesHigh === 1;
+		if(!single && this.areaCosts.length !== grid.tileCount) {
+			this.areaCosts = new Float64Array(grid.tileCount);
+			this.areaSeen = new Uint32Array(grid.tileCount);
+		}
+		const stepCost = (index: number) => single ? steps[index] : this.areaCost(steps, index, width, tilesWide, tilesHigh);
+		this.aim(grid, goal, tilesWide, tilesHigh);
 
 		heap.clear();
-		seen[startIndex] = stamp;
+		visited[startIndex] = stamp;
 		cost[startIndex] = 0;
 		parent[startIndex] = -1;
-		heap.push(startIndex, estimate(start.x, start.y), estimate(start.x, start.y));
+		heap.push(startIndex, this.estimate(start.x, start.y), this.estimate(start.x, start.y));
 		let closest = startIndex;
-		let closestEstimate = estimate(start.x, start.y);
+		let closestDistance = this.distance(start.x - goal.x, start.y - goal.y);
 		let iterations = 0;
 
 		while(heap.size > 0) {
 			const current = heap.pop();
-			if(closed[current] === stamp) {
+			if(visited[current] === stamp + 1) {
 				continue;
 			}
 			if(current === goalIndex) {
-				return { status: PathStatus.Found, tiles: this.trace(current), iterations };
+				return { status: PathStatus.Found, last: current, iterations };
 			}
 			if(iterations >= this.maxIterations) {
-				return { status: PathStatus.Incomplete, tiles: this.trace(closest), iterations };
+				return { status: PathStatus.Incomplete, last: closest, iterations };
 			}
-			closed[current] = stamp;
+			visited[current] = stamp + 1;
 			iterations++;
 
 			const x = current % width;
 			const y = (current - x) / width;
-			const remaining = estimate(x, y);
-			if(remaining < closestEstimate || (remaining === closestEstimate && cost[current] < cost[closest])) {
+			const spent = cost[current];
+			const remaining = this.distance(x - goal.x, y - goal.y);
+			if(remaining < closestDistance || (remaining === closestDistance && spent < cost[closest])) {
 				closest = current;
-				closestEstimate = remaining;
+				closestDistance = remaining;
 			}
 
-			for(const [dx, dy] of ORTHOGONAL) {
-				this.relax(grid, current, x + dx, y + dy, 1, tilesWide, tilesHigh, estimate);
-			}
-			if(this.diagonal) {
-				for(const [dx, dy] of DIAGONAL) {
-					if(grid.isAreaClear(x + dx, y, tilesWide, tilesHigh) && grid.isAreaClear(x, y + dy, tilesWide, tilesHigh)) {
-						this.relax(grid, current, x + dx, y + dy, Math.SQRT2, tilesWide, tilesHigh, estimate);
-					}
+			const west = x > 0 ? stepCost(current - 1) : Infinity;
+			const east = x < lastX ? stepCost(current + 1) : Infinity;
+			const north = y > 0 ? stepCost(current - width) : Infinity;
+			const south = y < lastY ? stepCost(current + width) : Infinity;
+			this.relax(current, current - 1, x - 1, y, spent + west);
+			this.relax(current, current + 1, x + 1, y, spent + east);
+			this.relax(current, current - width, x, y - 1, spent + north);
+			this.relax(current, current + width, x, y + 1, spent + south);
+			if(diagonal) {
+				if(west < Infinity && north < Infinity) {
+					this.relax(current, current - width - 1, x - 1, y - 1, spent + Math.SQRT2 * stepCost(current - width - 1));
+				}
+				if(east < Infinity && north < Infinity) {
+					this.relax(current, current - width + 1, x + 1, y - 1, spent + Math.SQRT2 * stepCost(current - width + 1));
+				}
+				if(west < Infinity && south < Infinity) {
+					this.relax(current, current + width - 1, x - 1, y + 1, spent + Math.SQRT2 * stepCost(current + width - 1));
+				}
+				if(east < Infinity && south < Infinity) {
+					this.relax(current, current + width + 1, x + 1, y + 1, spent + Math.SQRT2 * stepCost(current + width + 1));
 				}
 			}
 		}
 
-		return { status: PathStatus.Unreachable, tiles: this.trace(closest), iterations };
+		return { status: PathStatus.Unreachable, last: closest, iterations };
 	}
 
-	private relax(grid: NavGrid, from: number, x: number, y: number, distance: number, tilesWide: number, tilesHigh: number, estimate: (x: number, y: number) => number): void {
-		if(!grid.isAreaClear(x, y, tilesWide, tilesHigh)) {
+	// `next` is Infinity for a step off the map or into a blocker.
+	private relax(from: number, index: number, x: number, y: number, next: number): void {
+		if(next === Infinity) {
 			return;
 		}
-		const index = grid.index(x, y);
-		if(this.closed[index] === this.stamp) {
+		const { stamp, visited } = this;
+		const visit = visited[index];
+		if(visit === stamp + 1 || (visit === stamp && next >= this.cost[index])) {
 			return;
 		}
-		const next = this.cost[from] + distance * footprintCost(grid, x, y, tilesWide, tilesHigh);
-		if(this.seen[index] === this.stamp && next >= this.cost[index]) {
-			return;
-		}
-		this.seen[index] = this.stamp;
+		visited[index] = stamp;
 		this.cost[index] = next;
 		this.parent[index] = from;
-		const remaining = estimate(x, y);
+		const remaining = this.estimate(x, y);
 		// Ties go to the node nearer the goal, which keeps equal-cost searches narrow.
 		this.heap.push(index, next + remaining, remaining);
 	}
 
-	private trace(index: number): Array<number> {
-		let length = 0;
-		for(let i = index; i !== -1; i = this.parent[i]) {
-			length++;
+	// Mean cost of the tiles a footprint covers, so a big mover half on a road is half as quick as one fully on it.
+	private areaCost(steps: Float64Array, index: number, width: number, tilesWide: number, tilesHigh: number): number {
+		if(this.areaSeen[index] === this.stamp) {
+			return this.areaCosts[index];
 		}
-		const tiles = Array.from({ length }, () => 0);
-		for(let i = index, at = length - 1; i !== -1; i = this.parent[i], at--) {
-			tiles[at] = i;
+		let total = 0;
+		for(let row = index; row < index + tilesHigh * width; row += width) {
+			for(let i = row; i < row + tilesWide; i++) {
+				total += steps[i];
+			}
 		}
-		return tiles;
+		this.areaSeen[index] = this.stamp;
+		return this.areaCosts[index] = total / (tilesWide * tilesHigh);
+	}
+
+	private aim(grid: NavGrid, goal: Anchor, tilesWide: number, tilesHigh: number): void {
+		const fast = grid.fastTiles();
+		this.goalX = goal.x;
+		this.goalY = goal.y;
+		this.hasFast = fast.toX >= fast.fromX;
+		this.openTile = grid.cellSize / grid.openGroundSpeed;
+		this.fastTile = grid.cellSize / grid.maxSpeed;
+		// Anchors whose footprint can take in a fast tile.
+		this.fastFromX = fast.fromX - tilesWide + 1;
+		this.fastFromY = fast.fromY - tilesHigh + 1;
+		this.fastToX = fast.toX;
+		this.fastToY = fast.toY;
+		this.fastToGoal = this.hasFast ? this.distanceToFast(goal.x, goal.y, 0) : Infinity;
+	}
+
+	// The least it could cost to reach the goal: open ground all the way, bar what lies between getting to the fast tiles'
+	// bounds and leaving them. Must never overshoot, nor drop by more than a step costs, as closed tiles aren't reopened.
+	private estimate(x: number, y: number): number {
+		const distance = this.distance(x - this.goalX, y - this.goalY);
+		if(!this.hasFast) {
+			return distance * this.openTile;
+		}
+		// Grown by a tile because a step is charged for the tile it enters, so stepping into the bounds is already fast.
+		const onOpen = Math.min(distance, this.distanceToFast(x, y, 1) + this.fastToGoal);
+		return onOpen * this.openTile + (distance - onOpen) * this.fastTile;
+	}
+
+	private distanceToFast(x: number, y: number, grow: number): number {
+		return this.distance(
+			Math.max(this.fastFromX - grow - x, 0, x - this.fastToX - grow),
+			Math.max(this.fastFromY - grow - y, 0, y - this.fastToY - grow),
+		);
+	}
+
+	// Tiles walked to cover an offset with nothing in the way.
+	private distance(offsetX: number, offsetY: number): number {
+		const dx = Math.abs(offsetX);
+		const dy = Math.abs(offsetY);
+		return this.diagonal ? Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy) : dx + dy;
+	}
+
+	// Smoothing only needs the ends of each straight run, which spares it (and the garbage collector) a point per tile.
+	private trace(last: number): Array<number> {
+		const { parent } = this;
+		const tiles: Array<number> = [];
+		let next = -1;
+		for(let i = last; i !== -1; next = i, i = parent[i]) {
+			if(!this.smooth || next === -1 || parent[i] === -1 || i - parent[i] !== next - i) {
+				tiles.push(i);
+			}
+		}
+		return tiles.toReversed();
 	}
 
 	private prepare(tileCount: number): void {
 		if(this.cost.length !== tileCount) {
 			this.cost = new Float64Array(tileCount);
 			this.parent = new Int32Array(tileCount);
-			this.seen = new Uint32Array(tileCount);
-			this.closed = new Uint32Array(tileCount);
+			this.visited = new Uint32Array(tileCount);
+			this.areaSeen = new Uint32Array(0);
+			this.areaCosts = new Float64Array(0);
 			this.stamp = 0;
 		}
-		this.stamp++;
-		// Wrapped after ~4 billion searches: stale stamps could then collide, so start clean.
-		if(this.stamp === 0xFFFFFFFF) {
-			this.seen.fill(0);
-			this.closed.fill(0);
-			this.stamp = 1;
+		this.stamp += 2;
+		// Wrapped after ~2 billion searches: stale stamps could then collide, so start clean.
+		if(this.stamp >= 0xFFFFFFFE) {
+			this.visited.fill(0);
+			this.areaSeen.fill(0);
+			this.stamp = 2;
 		}
 	}
-}
-
-// Mean cost of the tiles a footprint covers, so a big mover half on a road is half as quick as one fully on it.
-function footprintCost(grid: NavGrid, x: number, y: number, tilesWide: number, tilesHigh: number): number {
-	if(tilesWide === 1 && tilesHigh === 1) {
-		return grid.cost(x, y);
-	}
-	let total = 0;
-	for(let ty = y; ty < y + tilesHigh; ty++) {
-		for(let tx = x; tx < x + tilesWide; tx++) {
-			total += grid.cost(tx, ty);
-		}
-	}
-	return total / (tilesWide * tilesHigh);
 }
 
 function clamp(value: number, min: number, max: number): number {

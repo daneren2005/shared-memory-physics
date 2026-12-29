@@ -82,10 +82,10 @@ main thread                              worker thread (optional)
 | `math/polygons.ts` | Convex SAT used only when at least one side is a polygon; projects the other polygon or primitive analytically and supplies the matching contact normal. | `polygonShapesOverlap`, `polygonContactNormal` |
 | `components/navigation-component.ts` | A mover's goal, active flag and the path found to it, plus raw-block helpers any thread uses to ask for and read paths. Not in `physicsRegistry`: games spread `navigationRegistry`. Goal and waypoints are Float32 bit patterns in the Int32 block (`loadFloat32`) so request/result ids can use Atomics. | `navigationDefinition`, `navigateTo`, `setNavigationGoal`, `stopNavigating`, `requestPath`, `isPathPending`, `isUnreachable`, `waypoint`, `writePath` |
 | `components/navigation-component-constants.ts` | Dependency-free navigation block offsets, waypoint cap and size. | `NAVIGATION_*` |
-| `pathfinding/nav-grid.ts` | Per-tile blocker counts (so overlapping blockers remove in any order), terrain speed (0 stored for open ground, which reads one grid-wide `openGroundSpeed`), lazily rebuilt 4-connected regions for an O(1) unreachable check. | `NavGrid`, `Rect`, `TileRange` |
-| `pathfinding/grid-a-star.ts` | A* over tile anchors, footprint-aware for movers bigger than a tile, terrain-costed, relocates a blocked start/goal, then smooths. Scratch arrays are stamped, not cleared. | `GridAStar`, `GridAStarOptions` |
+| `pathfinding/nav-grid.ts` | Per-tile blocker counts (so overlapping blockers remove in any order), terrain speed (0 stored for open ground, which reads one grid-wide `openGroundSpeed`), 4-connected regions for an O(1) unreachable check. Also keeps what searches read flat: `stepCosts()` per tile and `fastTiles()`, the bounds of everything quicker than open ground. | `NavGrid`, `Rect`, `TileRange` |
+| `pathfinding/grid-a-star.ts` | A* over tile anchors, footprint-aware for movers bigger than a tile, terrain-costed, relocates a blocked start/goal, then smooths. Scratch arrays are stamped, not cleared. The estimate allows for fast tiles only within `NavGrid.fastTiles()`, so one road does not widen every search. | `GridAStar`, `GridAStarOptions` |
 | `pathfinding/path-search.ts` | Request/result types and the `PathSearch` seam for swapping algorithms. | `PathSearch`, `PathRequest`, `PathResult`, `PathStatus`, `Point` |
-| `pathfinding/line-of-sight.ts` / `smooth-path.ts` / `min-heap.ts` | Box sweep over tiles (slowest terrain touched, or Infinity if blocked); terrain-aware string pulling; the A* open list. | `sweepCost`, `smoothPath`, `MinHeap` |
+| `pathfinding/line-of-sight.ts` / `smooth-path.ts` / `min-heap.ts` | Box sweep over tiles (slowest terrain touched, or Infinity if blocked); terrain-aware string pulling, furthest shortcut first, sampling only legs over mixed terrain; the A* open list. | `sweepCost`, `smoothPath`, `MinHeap` |
 | `pathfinding/path-blockers.ts` | The blocker/gate query definitions, body → tile rect, and rect add/remove against grids. | `pathBlockerQueries`, `blockerRect`, `applyRectChanges`, `PATH_BLOCKERS_QUERY`, `PATH_GATES_QUERY` |
 | `pathfinding/navigation-state.ts` | Worker-local grids: blockers only, plus one per set of gate categories a mover's mask takes in (cloned on first use). Terrain and open ground speeds apply to all. | `NavigationState`, `createNavigationState`, `navigationGridFor`, `setNavigationTerrainSpeed`, `setNavigationOpenGroundSpeed`, `applyPathBlockerChanges`, `applyPathGateChanges` |
 | `pathfinding/pathfinding-update.ts` | The per-entity update on either backend: searches active pending movers within an iteration budget, rechecks settled paths when blockers are added, ignores blockers a mover's own shape (not its box) is inside. Game hooks (`init`/`queryChanged`/`preRun`) are baked in; `pathfinding.gateCategories` metadata is stamped on for the system. | `createPathfindingUpdate`, `pathfindingUpdate`, `PathfindingWorld` |
@@ -134,6 +134,10 @@ velocity command supplies jumping, and its worker-safe collision callback queues
   result is re-assigned onto a fresh run world each run, so per-load state a hook mutates must live in an object.
 - **`NavGrid.version` must go up on every change that could alter a route.** It is the only thing that tells the flow
   field update a field is stale, so a new `NavGrid` mutator has to bump it.
+- **`NavGrid` regions update in place.** Opening a tile joins regions by union-find; blocking one rebuilds them (lazily)
+  only when its open neighbours no longer meet around it. Ids are only good for comparing, and change as blockers do.
+- **The A* estimate must stay consistent**, not just admissible, as closed tiles are never reopened. That is why the fast
+  tiles' bounds are grown by a tile on the way in, and why `fastTiles()` may be loose but never too small.
 - **Flow field directions are published before the result id**, and built in scratch first, so `pending` turning false
   means the new directions are readable. A racing reader may still mix old and new tiles; `follow` caps its lookahead.
 - **`CrowdSteering` stays opt-in.** No system or update may import it, so games that do not use it run and bundle none of
@@ -307,7 +311,7 @@ Interpolation caches the last coherent target and step duration in consumer-owne
 npm run type-check   # tsc --noEmit — run after every edit
 npm run lint         # oxlint (NODE_ENV=production)
 npm test             # vitest run
-npm run benchmark    # dynamics hot-path and command-transport microbenchmarks
+npm run benchmark    # dynamics hot-path, command-transport and pathfinding microbenchmarks
 npm run build        # dist/ (js + d.ts)
 npm start            # examples playground on http://127.0.0.1:8080
 ```

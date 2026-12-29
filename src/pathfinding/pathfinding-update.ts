@@ -143,9 +143,7 @@ export function createPathfindingUpdate<
 		// Physics lets a mover walk out of a body it is already inside (a bed finished around a sleeper), so that body
 		// mustn't count here. Left in, the search would relocate the start to open ground, maybe through a wall.
 		const embedded = embeddedRects(world.navigation, grid, mask, transform, body);
-		embedded.forEach(rect => grid.removeBlocker(rect));
-		const result = search.findPath(grid, request);
-		embedded.forEach(rect => grid.addBlocker(rect));
+		const result = grid.withoutBlockers(embedded, () => search.findPath(grid, request));
 		world.searchIterations = (world.searchIterations ?? 0) + result.iterations;
 		// A found path's last point is the goal, which the follower reads off the navigation block instead.
 		const points = result.status === PathStatus.Found ? result.points.slice(0, -1) : result.points;

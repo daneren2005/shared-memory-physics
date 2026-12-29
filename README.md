@@ -1005,6 +1005,8 @@ At the end of an incomplete path it asks for the rest itself and reports `Waitin
   number to slow the whole map for snow or rain, leaving roads as they are. It costs nothing per tile, but flow fields
   are redone when it changes. A tile that must keep normal speed whatever the weather (under a roof, say) needs an
   explicit 1, and setting a tile's speed to `undefined` puts it back to open ground. Paths already found keep their route.
+- Floors and roads quicker than open ground make searches near them look at more tiles. They are allowed for as one box
+  around every fast tile, so a compact base costs little, but fast tiles at opposite ends of a map slow every search on it.
 
 ### Configuring it
 

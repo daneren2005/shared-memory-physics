@@ -24,16 +24,23 @@ export default class MinHeap {
 		if(this.count === this.ids.length) {
 			this.grow();
 		}
+		// Arrays are held in locals and compared inline: this is the hottest code in a search.
+		const { ids, primary: primaries, secondary: secondaries } = this;
 		let i = this.count++;
 		while(i > 0) {
 			const parent = (i - 1) >> 1;
-			if(!this.less(primary, secondary, this.primary[parent], this.secondary[parent])) {
+			const parentPrimary = primaries[parent];
+			if(primary > parentPrimary || (primary === parentPrimary && secondary >= secondaries[parent])) {
 				break;
 			}
-			this.set(i, this.ids[parent], this.primary[parent], this.secondary[parent]);
+			ids[i] = ids[parent];
+			primaries[i] = parentPrimary;
+			secondaries[i] = secondaries[parent];
 			i = parent;
 		}
-		this.set(i, id, primary, secondary);
+		ids[i] = id;
+		primaries[i] = primary;
+		secondaries[i] = secondary;
 	}
 
 	// -1 when empty.
@@ -41,39 +48,36 @@ export default class MinHeap {
 		if(this.count === 0) {
 			return -1;
 		}
-		const top = this.ids[0];
+		const { ids, primary: primaries, secondary: secondaries } = this;
+		const top = ids[0];
 		const last = --this.count;
 		if(last > 0) {
-			const id = this.ids[last];
-			const primary = this.primary[last];
-			const secondary = this.secondary[last];
+			const primary = primaries[last];
+			const secondary = secondaries[last];
 			let i = 0;
-			for(;;) {
-				const left = i * 2 + 1;
-				if(left >= last) {
+			for(let child = 1; child < last; child = i * 2 + 1) {
+				let childPrimary = primaries[child];
+				const right = child + 1;
+				if(right < last) {
+					const rightPrimary = primaries[right];
+					if(rightPrimary < childPrimary || (rightPrimary === childPrimary && secondaries[right] < secondaries[child])) {
+						child = right;
+						childPrimary = rightPrimary;
+					}
+				}
+				if(childPrimary > primary || (childPrimary === primary && secondaries[child] >= secondary)) {
 					break;
 				}
-				const right = left + 1;
-				const child = right < last && this.less(this.primary[right], this.secondary[right], this.primary[left], this.secondary[left]) ? right : left;
-				if(!this.less(this.primary[child], this.secondary[child], primary, secondary)) {
-					break;
-				}
-				this.set(i, this.ids[child], this.primary[child], this.secondary[child]);
+				ids[i] = ids[child];
+				primaries[i] = childPrimary;
+				secondaries[i] = secondaries[child];
 				i = child;
 			}
-			this.set(i, id, primary, secondary);
+			ids[i] = ids[last];
+			primaries[i] = primary;
+			secondaries[i] = secondary;
 		}
 		return top;
-	}
-
-	private less(primaryA: number, secondaryA: number, primaryB: number, secondaryB: number): boolean {
-		return primaryA < primaryB || (primaryA === primaryB && secondaryA < secondaryB);
-	}
-
-	private set(i: number, id: number, primary: number, secondary: number): void {
-		this.ids[i] = id;
-		this.primary[i] = primary;
-		this.secondary[i] = secondary;
 	}
 
 	private grow(): void {

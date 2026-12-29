@@ -1,4 +1,4 @@
-import { sweepCost } from './line-of-sight';
+import { sweepSpeeds, type SpeedRange } from './line-of-sight';
 import type NavGrid from './nav-grid';
 import type { Point } from './path-search';
 import { blendedSpeed, FULL_SPEED_COVERAGE, type TileSpeed } from './terrain-blend';
@@ -20,10 +20,15 @@ export function smoothPath(
 	}
 
 	const speedAt: TileSpeed = (tileX, tileY) => grid.terrainSpeed(tileX, tileY);
-	const timeOf = (a: Point, b: Point, budget: number) => walkTime(grid, a, b, halfWidth, halfHeight, speedAt, fullSpeedCoverage, budget);
+	// `speeds` are the ones a sweep of the leg touched. Over one kind of ground the time is exact without sampling.
+	const timeOf = (a: Point, b: Point, speeds: Readonly<SpeedRange> | undefined, budget: number) => speeds && speeds.slowest === speeds.fastest
+		? Math.hypot(b.x - a.x, b.y - a.y) / speeds.slowest
+		: walkTime(grid, a, b, halfWidth, halfHeight, speedAt, fullSpeedCoverage, budget);
 	const travelled = new Float64Array(polyline.length);
 	for(let i = 1; i < polyline.length; i++) {
-		travelled[i] = travelled[i - 1] + timeOf(polyline[i - 1], polyline[i], Infinity);
+		const a = polyline[i - 1];
+		const b = polyline[i];
+		travelled[i] = travelled[i - 1] + timeOf(a, b, sweepSpeeds(grid, a.x, a.y, b.x, b.y, halfWidth, halfHeight), Infinity);
 	}
 
 	const turns = [0];
@@ -38,18 +43,21 @@ export function smoothPath(
 	let from = 0;
 	while(from < turns.length - 1) {
 		let to = from + 1;
-		// Visibility is not monotonic (a shortcut can fail while a longer one succeeds), so look the whole window over.
+		// Furthest first. Visibility is not monotonic (a shortcut can fail while a longer one succeeds), so a failure says
+		// nothing about the rest of the window.
 		const last = Math.min(turns.length - 1, from + LOOKAHEAD);
-		for(let candidate = from + 2; candidate <= last; candidate++) {
+		for(let candidate = last; candidate >= from + 2; candidate--) {
 			const a = polyline[turns[from]];
 			const b = polyline[turns[candidate]];
-			if(!Number.isFinite(sweepCost(grid, a.x, a.y, b.x, b.y, halfWidth + clearance, halfHeight + clearance))) {
+			const speeds = sweepSpeeds(grid, a.x, a.y, b.x, b.y, halfWidth + clearance, halfHeight + clearance);
+			if(!speeds) {
 				continue;
 			}
 			// Tolerance for float noise; any real saving or loss is far bigger.
 			const budget = travelled[turns[candidate]] - travelled[turns[from]] + 1e-6;
-			if(timeOf(a, b, budget) <= budget) {
+			if(timeOf(a, b, speeds, budget) <= budget) {
 				to = candidate;
+				break;
 			}
 		}
 		result.push(polyline[turns[to]]);

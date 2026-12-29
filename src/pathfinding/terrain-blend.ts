@@ -33,6 +33,7 @@ export function blendedSpeed(
 	const boxArea = 4 * halfWidth * halfHeight;
 	let count = 0;
 	let cost = 0;
+	let mixed = false;
 	for(let row = fromRow; row <= toRow; row++) {
 		const height = Math.min(maxY, (row + 1) * cellSize) - Math.max(minY, row * cellSize);
 		for(let column = fromColumn; column <= toColumn; column++) {
@@ -43,11 +44,15 @@ export function blendedSpeed(
 			const speed = speedAt(column, row);
 			speeds[count] = speed;
 			areas[count] = area;
+			mixed ||= speed !== speeds[0];
 			count++;
 			cost += area / speed;
 		}
 	}
 
+	if(!mixed && count > 0) {
+		return speeds[0];
+	}
 	let best = 1 / cost;
 	for(let i = 0; i < count; i++) {
 		const speed = speeds[i];

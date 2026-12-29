@@ -43,6 +43,20 @@ function walk(grid: NavGrid, from: Point, points: ReadonlyArray<Point>, roadSpee
 	return { time, slowed };
 }
 
+// Cost of an unsmoothed path for a mover `tiles` wide and high, from its second waypoint on.
+function steppedCost(grid: NavGrid, points: ReadonlyArray<Point>, tiles: number): number {
+	let total = 0;
+	for(let i = 1; i < points.length; i++) {
+		const { x, y } = points[i];
+		let cost = 0;
+		for(let tile = 0; tile < tiles * tiles; tile++) {
+			cost += grid.cost(Math.round(x / CELL - tiles / 2) + tile % tiles, Math.round(y / CELL - tiles / 2) + Math.floor(tile / tiles));
+		}
+		total += cost / (tiles * tiles) * Math.hypot(x - points[i - 1].x, y - points[i - 1].y) / CELL;
+	}
+	return total;
+}
+
 // Cost of an unsmoothed 4-way path from a tile centre: every tile it steps into.
 function rawCost(grid: NavGrid, points: ReadonlyArray<Point>): number {
 	return points.reduce((total, point) => {
@@ -659,6 +673,41 @@ describe('GridAStar', () => {
 			expect(smoothed.status).toBe(PathStatus.Found);
 			expect(legsAreClear(grid, from, smoothed.points)).toBe(true);
 			expect(pathLength(from, smoothed.points)).toBeLessThanOrEqual(pathLength(from, unsmoothed.points) + 1e-6);
+		});
+
+		it.each([21, 22, 23, 24, 25, 26, 27, 28])('finds as cheap a route when it knows where the fast tiles are on map %i', seed => {
+			const random = seededRandom(seed);
+			const grid = gridFrom(randomRows(random, 24, 18, 0.12));
+			const left = Math.floor(random() * 18);
+			const top = Math.floor(random() * 14);
+			for(let i = 0; i < 12; i++) {
+				grid.setTerrainSpeed(left + i % 4, top + Math.floor(i / 4), 3);
+			}
+			// Fast tiles once at opposite corners leave bounds taking in the whole map, so nothing can be ruled out.
+			const unaware = grid.clone();
+			for(const [x, y] of [[0, 0], [23, 17]]) {
+				const speed = unaware.terrainSpeed(x, y);
+				unaware.setTerrainSpeed(x, y, 3);
+				unaware.setTerrainSpeed(x, y, speed);
+			}
+
+			for(const diagonal of [true, false]) {
+				for(const tiles of [1, 2]) {
+					const search = new GridAStar({ diagonal, smooth: false });
+					for(let i = 0; i < 20; i++) {
+						const corner = () => ({ x: (Math.floor(random() * 22) + tiles / 2) * CELL, y: (Math.floor(random() * 16) + tiles / 2) * CELL });
+						const path = request(corner(), corner(), tiles * CELL);
+						const found = search.findPath(grid, path);
+						const reference = search.findPath(unaware, path);
+
+						expect(found.status).toBe(reference.status);
+						if(found.status === PathStatus.Found) {
+							expect(steppedCost(grid, found.points, tiles)).toBeCloseTo(steppedCost(grid, reference.points, tiles), 6);
+							expect(found.iterations).toBeLessThanOrEqual(reference.iterations + 5);
+						}
+					}
+				}
+			}
 		});
 
 		it.each([11, 12, 13, 14, 15, 16, 17, 18])('matches the cheapest route with mixed terrain on map %i', seed => {

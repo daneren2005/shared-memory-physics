@@ -1,5 +1,5 @@
-import NavGrid from '../nav-grid';
-import { CELL, gridFrom, tileRect } from './grid-fixtures';
+import NavGrid, { type Rect } from '../nav-grid';
+import { CELL, gridFrom, seededRandom, tileRect } from './grid-fixtures';
 
 describe('NavGrid', () => {
 	it('rejects a grid with no tiles or no cell size', () => {
@@ -224,6 +224,26 @@ describe('NavGrid', () => {
 			expect(grid.region(0, 0)).toBe(grid.region(2, 0));
 		});
 
+		it('matches a grid built from scratch through random changes', () => {
+			const random = seededRandom(3);
+			const grid = new NavGrid(9, 7, CELL);
+			const placed: Array<Rect> = [];
+			for(let step = 0; step < 600; step++) {
+				if(placed.length > 0 && random() < 0.48) {
+					grid.removeBlocker(placed.splice(Math.floor(random() * placed.length), 1)[0]);
+				} else {
+					const rect = tileRect(Math.floor(random() * 9), Math.floor(random() * 7), 1 + Math.floor(random() * 3), 1 + Math.floor(random() * 2));
+					grid.addBlocker(rect);
+					placed.push(rect);
+				}
+				const layout = freshLayout(placed);
+				expect(layoutOf(grid)).toEqual(layout);
+				const lifted = placed.filter(() => random() < 0.2);
+				expect(grid.withoutBlockers(lifted, () => layoutOf(grid))).toEqual(freshLayout(placed.filter(rect => !lifted.includes(rect))));
+				expect(layoutOf(grid)).toEqual(layout);
+			}
+		});
+
 		it('ignores terrain, which slows but never separates', () => {
 			const grid = gridFrom(['.~~~.']);
 
@@ -231,6 +251,25 @@ describe('NavGrid', () => {
 		});
 	});
 });
+
+// Region ids renumbered in reading order, so two grids that divide the same way match, plus what each tile costs to enter.
+function layoutOf(grid: NavGrid) {
+	const ids = new Map([[0, 0]]);
+	const regions = Array.from({ length: grid.tileCount }, (_, i) => {
+		const region = grid.region(i % grid.tilesWide, Math.floor(i / grid.tilesWide));
+		if(!ids.has(region)) {
+			ids.set(region, ids.size);
+		}
+		return ids.get(region);
+	});
+	return { regions, costs: [...grid.stepCosts()] };
+}
+
+function freshLayout(rects: ReadonlyArray<Rect>) {
+	const grid = new NavGrid(9, 7, CELL);
+	rects.forEach(rect => grid.addBlocker(rect));
+	return layoutOf(grid);
+}
 
 function blockedTiles(grid: NavGrid): Array<string> {
 	const tiles: Array<string> = [];
